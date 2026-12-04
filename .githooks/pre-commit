@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [ -z "$staged" ]; then
+  exit 0
+fi
+
+# 1. Block accidental commits of secrets or local runtime DBs
+secret_hits="$(echo "$staged" | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|\.db(-shm|-wal)?$|\.(pem|key)$|id_ed25519|id_rsa' || true)"
+if [ -n "$secret_hits" ]; then
+  echo "ERROR: Refusing to commit potential secret or local database file:"
+  echo "$secret_hits"
+  exit 1
+fi
+
+# 2. Python checks (ruff lint/format + ty typecheck)
+if echo "$staged" | grep -qE '\.py$|pyproject\.toml$'; then
+  echo "[pre-commit] Running ruff check & format check..."
+  uv run ruff check .
+  uv run ruff format --check .
+  echo "[pre-commit] Running ty check..."
+  uv run ty check
+fi
+
+# 3. Validate model recipes YAML
+if echo "$staged" | grep -qE '^recipes/.*\.ya?ml$'; then
+  echo "[pre-commit] Validating recipes/*.yaml..."
+  uv run python -c "from pathlib import Path; from model_hosting.recipes import RecipeRegistry; rs = RecipeRegistry(Path('recipes')).list_recipes(); print(f'Validated {len(rs)} recipes')"
+fi
+
+# 4. Frontend TypeScript typecheck & build
+if echo "$staged" | grep -qE '^web/'; then
+  echo "[pre-commit] Running TypeScript check & Vite build..."
+  npm --prefix web run build
+fi

@@ -1,0 +1,60 @@
+id: qwen4-35b-a3b-rtx6000
+name: Qwen4-35B-A3B (FP8 · Single RTX PRO 6000 96GB · 1M Context)
+description: >
+  Official Qwen4-35B-A3B-FP8 running the full 1M (1,048,576) native context window on a single
+  NVIDIA RTX PRO 6000 Blackwell (96GB GDDR7) on Vast.ai, using native NVFP4 KV cache, MTP speculative
+  decoding, Qwen4 tool/reasoning parsers, and native Anthropic /v1/messages + OpenAI /v1/responses.
+tags:
+  - qwen4
+  - moe
+  - fp8
+  - rtx-pro-6000
+  - 1m-context
+  - recommended
+model_id: Qwen/Qwen4-35B-A3B-FP8
+served_model_name: qwen4-35b-a3b
+engine: vllm
+image: vllm/vllm-openai:qwen4
+port: 8000
+anthropic_native: true
+context_length: 1048576
+max_output_tokens: 65536
+vision: true
+env:
+  VLLM_USE_RUST_FRONTEND: "1"
+args:
+  - --trust-remote-code
+  - --enable-prefix-caching
+  - --max-model-len
+  - auto
+  - --disable-flashinfer-autotune
+  - --kv-cache-dtype
+  - nvfp4
+  - --attention-config.indexer_kv_dtype
+  - fp8
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - qwen4
+  - --reasoning-parser
+  - qwen4
+  - --speculative-config
+  - '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}'
+hardware:
+  num_gpus: 1
+  min_vram_gb: 90
+  min_compute_capability: 10.0
+  min_host_ram_gb: 64
+  min_disk_gb: 140
+  min_inet_down_mbps: 800
+  min_reliability: 0.98
+  verified_only: true
+  allowed_gpus:
+    - RTX PRO 6000
+    - RTX 6000 Pro
+    - RTX 6000Pro
+  preferred_gpus:
+    - RTX PRO 6000
+notes: >
+  Sweet-spot single-GPU setup for Qwen4-35B-A3B-FP8: ~39.7GB weights fit on the 96GB RTX PRO 6000
+  with ~50GB+ left for NVFP4 KV cache (supporting full 1M context), while vLLM offloads the 20.5GB
+  N-gram engram table to >=64GB host RAM.

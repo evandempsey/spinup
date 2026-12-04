@@ -1,0 +1,48 @@
+id: glm-4.5-air-fp8
+name: GLM-4.5-Air (FP8 · 96GB+ / 2×80GB)
+description: >
+  Zhipu GLM-4.5-Air MoE in FP8 — strong open-weight agentic coding and tool-calling model
+  served via vLLM with GLM-4.5 reasoning & tool parsers.
+tags:
+  - glm
+  - coding
+  - agents
+  - fp8
+model_id: zai-org/GLM-4.5-Air-FP8
+served_model_name: glm-4.5-air
+engine: vllm
+image: vllm/vllm-openai:latest
+port: 8000
+anthropic_native: true
+context_length: 131072
+max_output_tokens: 32768
+vision: false
+env: {}
+args:
+  - --trust-remote-code
+  - --enable-prefix-caching
+  - --max-model-len
+  - "131072"
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - glm45
+  - --reasoning-parser
+  - glm45
+hardware:
+  num_gpus: 2
+  min_vram_gb: 78
+  min_compute_capability: 8.9
+  min_host_ram_gb: 64
+  min_disk_gb: 180
+  min_inet_down_mbps: 800
+  min_reliability: 0.98
+  verified_only: true
+  cpu_arch: amd64
+  preferred_gpus:
+    - H100 SXM
+    - H100 PCIe
+    - RTX PRO 6000
+  excluded_gpus:
+    - GB10
+notes: >
+  Runs with TP=2 across two 80-96GB FP8 GPUs (~110GB FP8 weights + KV cache headroom).

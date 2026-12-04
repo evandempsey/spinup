@@ -1,0 +1,362 @@
+@import "tailwindcss";
+
+/*
+ * Semantic Light / Dark / System token architecture following modern-web-guidance:
+ * - :root keeps base `color-scheme: light dark` and maps <meta name="color-scheme"> back to CSS via :has()
+ * - Raw light/dark tokens + @media (prefers-color-scheme: dark) fallback + @supports light-dark()
+ * - Tokens are NOT registered via @property <color> so subtrees can re-resolve under component color-scheme
+ */
+:root {
+  --bg-canvas-light: #f6f6f3;
+  --bg-canvas-dark: #0b0d12;
+
+  --bg-surface-light: #ffffff;
+  --bg-surface-dark: #13161f;
+
+  --bg-subtle-light: #f0f0ec;
+  --bg-subtle-dark: #191d28;
+
+  --bg-hover-light: #eaeae4;
+  --bg-hover-dark: #202534;
+
+  --border-light: #e3e3dc;
+  --border-dark: #242a3a;
+
+  --border-strong-light: #cfcfc6;
+  --border-strong-dark: #343d52;
+
+  --ink-light: #111318;
+  --ink-dark: #f2f4f8;
+
+  --ink-muted-light: #596070;
+  --ink-muted-dark: #9aa3b5;
+
+  --ink-faint-light: #828999;
+  --ink-faint-dark: #697285;
+
+  --accent-light: #059669;
+  --accent-dark: #10b981;
+
+  --accent-hover-light: #047857;
+  --accent-hover-dark: #34d399;
+
+  --accent-soft-light: #ecfdf5;
+  --accent-soft-dark: rgb(16 185 129 / 0.14);
+
+  --accent-ink-light: #065f46;
+  --accent-ink-dark: #6ee7b7;
+
+  --info-soft-light: #eef2ff;
+  --info-soft-dark: rgb(99 102 241 / 0.16);
+  --info-ink-light: #3730a3;
+  --info-ink-dark: #a5b4fc;
+
+  --warn-soft-light: #fffbeb;
+  --warn-soft-dark: rgb(245 158 11 / 0.15);
+  --warn-ink-light: #92400e;
+  --warn-ink-dark: #fcd34d;
+
+  --danger-soft-light: #fef2f2;
+  --danger-soft-dark: rgb(239 68 68 / 0.15);
+  --danger-ink-light: #b91c1c;
+  --danger-ink-dark: #fca5a5;
+
+  --shadow-card-light: 0 1px 2px rgb(17 19 24 / 0.04), 0 1px 1px rgb(17 19 24 / 0.02);
+  --shadow-card-dark: 0 1px 2px rgb(0 0 0 / 0.45);
+
+  /* Fallbacks for browsers without light-dark() */
+  --bg-canvas: var(--bg-canvas-light);
+  --bg-surface: var(--bg-surface-light);
+  --bg-subtle: var(--bg-subtle-light);
+  --bg-hover: var(--bg-hover-light);
+  --border: var(--border-light);
+  --border-strong: var(--border-strong-light);
+  --ink: var(--ink-light);
+  --ink-muted: var(--ink-muted-light);
+  --ink-faint: var(--ink-faint-light);
+  --accent: var(--accent-light);
+  --accent-hover: var(--accent-hover-light);
+  --accent-soft: var(--accent-soft-light);
+  --accent-ink: var(--accent-ink-light);
+  --info-soft: var(--info-soft-light);
+  --info-ink: var(--info-ink-light);
+  --warn-soft: var(--warn-soft-light);
+  --warn-ink: var(--warn-ink-light);
+  --danger-soft: var(--danger-soft-light);
+  --danger-ink: var(--danger-ink-light);
+  --shadow-card: var(--shadow-card-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: var(--bg-canvas-dark);
+    --bg-surface: var(--bg-surface-dark);
+    --bg-subtle: var(--bg-subtle-dark);
+    --bg-hover: var(--bg-hover-dark);
+    --border: var(--border-dark);
+    --border-strong: var(--border-strong-dark);
+    --ink: var(--ink-dark);
+    --ink-muted: var(--ink-muted-dark);
+    --ink-faint: var(--ink-faint-dark);
+    --accent: var(--accent-dark);
+    --accent-hover: var(--accent-hover-dark);
+    --accent-soft: var(--accent-soft-dark);
+    --accent-ink: var(--accent-ink-dark);
+    --info-soft: var(--info-soft-dark);
+    --info-ink: var(--info-ink-dark);
+    --warn-soft: var(--warn-soft-dark);
+    --warn-ink: var(--warn-ink-dark);
+    --danger-soft: var(--danger-soft-dark);
+    --danger-ink: var(--danger-ink-dark);
+    --shadow-card: var(--shadow-card-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+    --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+    --bg-hover: light-dark(var(--bg-hover-light), var(--bg-hover-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --ink: light-dark(var(--ink-light), var(--ink-dark));
+    --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+    --ink-faint: light-dark(var(--ink-faint-light), var(--ink-faint-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+    --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+    --info-soft: light-dark(var(--info-soft-light), var(--info-soft-dark));
+    --info-ink: light-dark(var(--info-ink-light), var(--info-ink-dark));
+    --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+    --warn-ink: light-dark(var(--warn-ink-light), var(--warn-ink-dark));
+    --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+    --danger-ink: light-dark(var(--danger-ink-light), var(--danger-ink-dark));
+  }
+
+  color-scheme: light dark;
+  accent-color: var(--accent);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --shadow-card: var(--shadow-card-dark);
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --shadow-card: var(--shadow-card-light);
+  }
+}
+
+body {
+  background: var(--bg-canvas);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Surfaces & Controls */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  box-shadow: var(--shadow-card);
+}
+
+.card-subtle {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  transition: background-color 140ms ease;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  font-weight: 500;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.input-control {
+  background: var(--bg-surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+}
+.input-control:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-color: var(--accent);
+}
+
+/* Component-specific dark terminal surface (re-declares inherited colors per guidance) */
+.terminal-surface {
+  color-scheme: dark;
+  background: #0d1017;
+  color: #e4e8f0;
+  accent-color: #34d399;
+  border: 1px solid #232a3b;
+  border-radius: 0.625rem;
+}
+
+/* Native <dialog> modal rules (scoped to [open] and :modal so closed dialogs stay hidden) */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  max-inline-size: min(980px, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  inline-size: 100%;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.875rem;
+  background: var(--bg-surface);
+  color: var(--ink);
+  box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.28);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background: rgb(15 18 25 / 0.48);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive data tables with sticky headers and container-query narrow stacking */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 70dvh);
+  container-type: inline-size;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.table-wrapper:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+
+.data-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--bg-subtle);
+}
+
+.data-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 0.65rem 0.85rem;
+  border-block-end: 1px solid var(--border);
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+.data-table td {
+  padding: 0.65rem 0.85rem;
+  border-block-end: 1px solid var(--border);
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.data-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-weight: 500;
+  border-block-end: 1px solid var(--border);
+  z-index: 1;
+}
+
+.data-table tbody tr:hover td,
+.data-table tbody tr:hover th {
+  background: var(--bg-subtle);
+}
+
+@container (width < 560px) {
+  .data-table,
+  .data-table thead,
+  .data-table tbody,
+  .data-table tr,
+  .data-table th,
+  .data-table td {
+    display: block;
+  }
+
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.625rem;
+    overflow: hidden;
+  }
+
+  .data-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--bg-subtle);
+  }
+
+  .data-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    white-space: normal;
+  }
+
+  .data-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+}
+
+/* Accessible shape-based active indicator (uses border on ::after so forced-colors preserves it) */
+.nav-pill,
+.snippet-tab {
+  position: relative;
+}
+
+.nav-pill[aria-current="page"]::after,
+.snippet-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--accent);
+}

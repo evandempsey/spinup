@@ -1,0 +1,58 @@
+id: qwen4-35b-a3b-fp8-48gb
+name: Qwen4-35B-A3B (FP8 · 48GB Budget)
+description: >
+  Lower-cost profile for Qwen4-35B-A3B-FP8 on a single 48GB FP8 GPU (L40S / RTX 6000 Ada).
+  Caps context at 131K tokens so the 39.7GB weights + FP8 KV cache fit comfortably in 48GB VRAM
+  while vLLM keeps the 20.5GB N-gram engram table in host RAM (>=64GB required).
+tags:
+  - qwen4
+  - moe
+  - fp8
+  - budget
+  - 48gb
+model_id: Qwen/Qwen4-35B-A3B-FP8
+served_model_name: qwen4-35b-a3b
+engine: vllm
+image: vllm/vllm-openai:qwen4
+port: 8000
+anthropic_native: true
+context_length: 131072
+max_output_tokens: 32768
+vision: true
+env:
+  VLLM_USE_RUST_FRONTEND: "1"
+args:
+  - --trust-remote-code
+  - --enable-prefix-caching
+  - --max-model-len
+  - "131072"
+  - --gpu-memory-utilization
+  - "0.94"
+  - --disable-flashinfer-autotune
+  - --kv-cache-dtype
+  - nvfp4
+  - --attention-config.indexer_kv_dtype
+  - fp8
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - qwen4
+  - --reasoning-parser
+  - qwen4
+  - --speculative-config
+  - '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}'
+hardware:
+  num_gpus: 1
+  min_vram_gb: 46
+  min_compute_capability: 8.9
+  min_host_ram_gb: 64
+  min_disk_gb: 130
+  min_inet_down_mbps: 400
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX 6000Ada
+    - L40S
+    - RTX PRO 6000
+notes: >
+  Great for cheaper $/hr coding sessions. Requires Ada/Hopper/Blackwell (>=8.9 compute cap) for native FP8
+  and >=64GB system RAM for host-offloaded N-gram embeddings.

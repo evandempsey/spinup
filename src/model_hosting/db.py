@@ -106,6 +106,27 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS recipe_verifications (
+    id TEXT PRIMARY KEY,
+    recipe_id TEXT NOT NULL,
+    instance_id TEXT NOT NULL,
+    passed INTEGER NOT NULL,
+    passed_count INTEGER NOT NULL,
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    warn_count INTEGER NOT NULL DEFAULT 0,
+    total_count INTEGER NOT NULL,
+    gpu_name TEXT,
+    actual_context_length INTEGER,
+    tokens_per_sec REAL,
+    ttft_ms REAL,
+    spec_decode_accept_rate REAL,
+    checks_json TEXT NOT NULL,
+    verified_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_recipe_verifications_recipe_time
+    ON recipe_verifications(recipe_id, verified_at DESC);
 """
 
 
@@ -973,3 +994,86 @@ class Database:
             (key, json.dumps(value)),
         )
         await self.conn.commit()
+
+    # ---- Recipe Verifications ----
+
+    async def save_recipe_verification(self, report: dict[str, Any]) -> dict[str, Any]:
+        verified_at = float(report.get("verified_at") or time.time())
+        rec_id = f"ver-{report['recipe_id']}-{int(verified_at * 1000)}"
+        checks_json = json.dumps(report.get("checks") or [])
+        await self.conn.execute(
+            """
+            INSERT INTO recipe_verifications (
+                id, recipe_id, instance_id, passed, passed_count, failed_count, warn_count,
+                total_count, gpu_name, actual_context_length, tokens_per_sec, ttft_ms,
+                spec_decode_accept_rate, checks_json, verified_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                rec_id,
+                str(report["recipe_id"]),
+                str(report.get("instance_id") or ""),
+                1 if report.get("passed") else 0,
+                int(report.get("passed_count") or 0),
+                int(report.get("failed_count") or 0),
+                int(report.get("warn_count") or 0),
+                int(report.get("total_count") or 0),
+                report.get("gpu_name"),
+                report.get("actual_context_length"),
+                report.get("tokens_per_sec"),
+                report.get("ttft_ms"),
+                report.get("spec_decode_accept_rate"),
+                checks_json,
+                verified_at,
+            ),
+        )
+        await self.conn.commit()
+        return {**report, "id": rec_id, "verified_at": verified_at}
+
+    @staticmethod
+    def _decode_verification_row(row: Any) -> dict[str, Any]:
+        d = dict(row)
+        d["passed"] = bool(d.get("passed"))
+        raw_checks = d.pop("checks_json", "[]")
+        try:
+            d["checks"] = json.loads(raw_checks) if isinstance(raw_checks, str) else []
+        except json.JSONDecodeError:
+            d["checks"] = []
+        return d
+
+    async def get_latest_recipe_verifications(self) -> dict[str, dict[str, Any]]:
+        """Return the most recent verification record keyed by recipe_id."""
+        cur = await self.conn.execute(
+            """
+            SELECT rv.*
+            FROM recipe_verifications rv
+            INNER JOIN (
+                SELECT recipe_id, MAX(verified_at) AS max_ts
+                FROM recipe_verifications
+                GROUP BY recipe_id
+            ) latest
+            ON rv.recipe_id = latest.recipe_id AND rv.verified_at = latest.max_ts
+            """
+        )
+        rows = await cur.fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            decoded = self._decode_verification_row(row)
+            out[decoded["recipe_id"]] = decoded
+        return out
+
+    async def list_recipe_verifications(
+        self, recipe_id: str | None = None, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        if recipe_id:
+            cur = await self.conn.execute(
+                "SELECT * FROM recipe_verifications WHERE recipe_id=? ORDER BY verified_at DESC LIMIT ?",
+                (recipe_id, limit),
+            )
+        else:
+            cur = await self.conn.execute(
+                "SELECT * FROM recipe_verifications ORDER BY verified_at DESC LIMIT ?",
+                (limit,),
+            )
+        rows = await cur.fetchall()
+        return [self._decode_verification_row(r) for r in rows]

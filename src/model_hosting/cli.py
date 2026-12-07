@@ -23,12 +23,23 @@ from model_hosting.config import Settings, get_settings
 from model_hosting.providers.runpod import RunpodProvider
 from model_hosting.providers.vast import VastProvider
 from model_hosting.recipes import RecipeRegistry
+from model_hosting.verifier import (
+    LIVE_CHECKS,
+    PREFLIGHT_CHECKS,
+    detect_fatal_log_issue,
+    run_preflight,
+)
 
 app = typer.Typer(
     name="mh",
     help="Spin up remote LLM models on Vast.ai with a local OpenAI & Anthropic proxy and dashboard.",
     no_args_is_help=True,
 )
+recipe_app = typer.Typer(
+    help="Pre-flight check and end-to-end test model recipes.",
+    no_args_is_help=True,
+)
+app.add_typer(recipe_app, name="recipe")
 console = Console()
 
 
@@ -788,6 +799,340 @@ def run(
     if spec.cwd:
         os.chdir(spec.cwd)
     os.execvpe(spec.binary, spec.argv, merged_env)
+
+
+def _status_badge(status: str) -> str:
+    if status == "pass":
+        return "[green bold]PASS[/green bold]"
+    if status == "warn":
+        return "[yellow bold]WARN[/yellow bold]"
+    if status == "fail":
+        return "[red bold]FAIL[/red bold]"
+    return "[dim]SKIP[/dim]"
+
+
+def _render_check_table(title: str, checks: list[dict[str, Any]]) -> None:
+    table = Table(title=title, show_header=True)
+    table.add_column("Check", style="cyan", no_wrap=True)
+    table.add_column("Status", no_wrap=True)
+    table.add_column("Time", justify="right", style="dim", no_wrap=True)
+    table.add_column("Detail")
+    for c in checks:
+        dur = f"{c['duration_ms']:.0f}ms" if c.get("duration_ms") is not None else "—"
+        table.add_row(
+            str(c.get("label") or c.get("name")),
+            _status_badge(str(c.get("status") or "")),
+            dur,
+            str(c.get("detail") or ""),
+        )
+    console.print(table)
+
+
+@recipe_app.command("check")
+def recipe_check(
+    recipe_id: str | None = typer.Argument(
+        None, help="Recipe ID to check (omit with --all to check every recipe)"
+    ),
+    all_recipes: bool = typer.Option(False, "--all", help="Check all recipes in recipes/"),
+    no_offers: bool = typer.Option(
+        False, "--no-offers", help="Skip live cloud GPU offer availability lookup"
+    ),
+    provider: str = typer.Option("vast", "--provider", "-p", help="Cloud provider for offer check"),
+    region: str | None = typer.Option(
+        None, "--region", help="Optional region filter (europe, north_america, us, asia_pacific)"
+    ),
+    only: str | None = typer.Option(
+        None,
+        "--only",
+        help=f"Comma-separated subset of checks ({', '.join(n for n, _ in PREFLIGHT_CHECKS)})",
+    ),
+) -> None:
+    """Run free Tier 1 pre-flight checks (bash syntax, HF weights/VRAM, config, Docker tag, offers)."""
+    settings = get_settings()
+    reg = RecipeRegistry(settings.recipes_dir)
+
+    if all_recipes:
+        targets = reg.list_recipes()
+    else:
+        if not recipe_id:
+            console.print("[red]Provide a recipe ID or pass --all.[/red]")
+            raise typer.Exit(code=1)
+        rec = reg.get(recipe_id)
+        if rec is None:
+            console.print(f"[red]Unknown recipe:[/red] {recipe_id}")
+            raise typer.Exit(code=1)
+        targets = [rec]
+
+    only_set = {s.strip() for s in only.split(",") if s.strip()} if only else None
+
+    async def _run_all() -> list[Any]:
+        reports = []
+        for rec in targets:
+            reports.append(
+                await run_preflight(
+                    rec,
+                    settings,
+                    check_offers=not no_offers,
+                    provider=provider,
+                    region=region,
+                    only=only_set,
+                )
+            )
+        return reports
+
+    reports = asyncio.run(_run_all())
+    any_failed = False
+    for rep in reports:
+        dumped = rep.model_dump()
+        summary = (
+            f"[green]PASS[/green] ({rep.warnings} warn)"
+            if rep.passed
+            else f"[red]FAIL[/red] ({rep.failures} fail, {rep.warnings} warn)"
+        )
+        _render_check_table(f"Pre-flight · {rep.recipe_id} · {summary}", dumped["checks"])
+        if not rep.passed:
+            any_failed = True
+
+    if any_failed:
+        raise typer.Exit(code=1)
+
+
+@app.command("verify")
+def verify_instance_cmd(
+    instance_id: str | None = typer.Argument(
+        None, help="Ready instance ID (omit to verify the default ready instance)"
+    ),
+    only: str | None = typer.Option(
+        None,
+        "--only",
+        help=f"Comma-separated subset of checks ({', '.join(n for n, _ in LIVE_CHECKS)})",
+    ),
+) -> None:
+    """Run the Tier 2 live 6-check verification suite against a running instance."""
+    settings = get_settings()
+    target_id = instance_id
+    if not target_id:
+        data = _api_request(settings, "GET", "/api/instances")
+        ready = [i for i in data.get("instances", []) if i.get("status") == "ready"]
+        if not ready:
+            console.print(
+                "[red]No ready instance found. Pass an instance ID or launch one first.[/red]"
+            )
+            raise typer.Exit(code=1)
+        default_inst = next((i for i in ready if i.get("is_default")), ready[0])
+        target_id = str(default_inst["id"])
+
+    params = {"only": only} if only else None
+    console.print(f"Running live verification suite against [bold cyan]{target_id}[/bold cyan]...")
+    report = _api_request(
+        settings,
+        "POST",
+        f"/api/instances/{target_id}/verify",
+        params=params,
+        timeout=300.0,
+    )
+    _render_check_table(
+        f"Verification · {report.get('recipe_id')} ({target_id})",
+        report.get("checks", []),
+    )
+    meta_parts = [
+        f"{report.get('passed_count')}/{report.get('total_count')} passed",
+        f"GPU: {report.get('gpu_name') or 'n/a'}",
+    ]
+    if report.get("actual_context_length"):
+        meta_parts.append(f"Live ctx: {int(report['actual_context_length']):,}")
+    if report.get("tokens_per_sec") is not None:
+        meta_parts.append(f"{float(report['tokens_per_sec']):.1f} tok/s")
+    if report.get("ttft_ms") is not None:
+        meta_parts.append(f"TTFT {float(report['ttft_ms']):.0f} ms")
+    if report.get("spec_decode_accept_rate") is not None:
+        meta_parts.append(f"Spec accept {float(report['spec_decode_accept_rate']):.2f}")
+
+    style = "green" if report.get("passed") else "red"
+    console.print(Panel(" · ".join(meta_parts), title="Verification Result", border_style=style))
+    if not report.get("passed"):
+        raise typer.Exit(code=1)
+
+
+@recipe_app.command("test")
+def recipe_test(
+    recipe_id: str = typer.Argument(..., help="Recipe ID to spin up, verify, and destroy"),
+    max_spend: float = typer.Option(0.50, "--max-spend", help="Hard spend cap in USD"),
+    provider: str = typer.Option(
+        "vast", "--provider", "-p", help="Cloud provider (vast or runpod)"
+    ),
+    offer_id: str | None = typer.Option(None, "--offer-id", help="Specific offer ID to rent"),
+    region: str | None = typer.Option(
+        None, "--region", help="Region preference/filter (europe, north_america, us, asia_pacific)"
+    ),
+    region_mode: str = typer.Option("prefer", "--region-mode", help="prefer or only"),
+    timeout: int = typer.Option(900, "--timeout", help="Max seconds to wait for ready"),
+    skip_preflight: bool = typer.Option(
+        False, "--skip-preflight", help="Skip Tier 1 free pre-flight check before launching"
+    ),
+    keep_on_fail: bool = typer.Option(
+        False, "--keep-on-fail", help="Leave the GPU running if startup or verification fails"
+    ),
+) -> None:
+    """Tier 3 ephemeral end-to-end test: pre-flight -> launch -> watch -> verify -> destroy."""
+    settings = get_settings()
+    reg = RecipeRegistry(settings.recipes_dir)
+    rec = reg.get(recipe_id)
+    if rec is None:
+        console.print(f"[red]Unknown recipe:[/red] {recipe_id}")
+        raise typer.Exit(code=1)
+
+    if not skip_preflight:
+        console.print(
+            f"[bold]Step 1/3:[/bold] Running free pre-flight for [cyan]{recipe_id}[/cyan]..."
+        )
+        pre = asyncio.run(
+            run_preflight(
+                rec,
+                settings,
+                check_offers=offer_id is None,
+                provider=provider,
+                region=region,
+                region_mode="only" if region_mode == "only" else "prefer",
+            )
+        )
+        _render_check_table(f"Pre-flight · {recipe_id}", pre.model_dump()["checks"])
+        if not pre.passed:
+            console.print("[red]Pre-flight failed — aborting before renting a GPU.[/red]")
+            raise typer.Exit(code=1)
+
+    chosen_offer = offer_id
+    if not chosen_offer and region:
+        offer_res = _api_request(
+            settings,
+            "GET",
+            f"/api/recipes/{recipe_id}/offers",
+            params={"provider": provider, "limit": 5, "region": region, "region_mode": region_mode},
+            timeout=30.0,
+        )
+        found_offers = offer_res.get("offers", [])
+        if not found_offers:
+            console.print(
+                f"[red]No {provider} offers found for {recipe_id} in region={region}.[/red]"
+            )
+            raise typer.Exit(code=1)
+        chosen_offer = str(found_offers[0]["offer_id"])
+
+    console.print(
+        f"[bold]Step 2/3:[/bold] Launching ephemeral [cyan]{recipe_id}[/cyan] "
+        f"(provider={provider}, max_spend=${max_spend:.2f})..."
+    )
+    launch_res = _api_request(
+        settings,
+        "POST",
+        "/api/instances/launch",
+        json_body={
+            "recipe_id": recipe_id,
+            "provider": provider,
+            "offer_id": chosen_offer,
+            "idle_timeout_minutes": 15,
+            "idle_action": "destroy",
+            "max_spend_usd": max_spend,
+            "make_default": False,
+        },
+        timeout=60.0,
+    )
+    inst = launch_res["instance"]
+    inst_id = str(inst["id"])
+    console.print(
+        f"Provisioned [bold]{inst_id}[/bold] ({inst.get('num_gpus')}× {inst.get('gpu_name')}, "
+        f"${float(inst.get('dph_total') or 0):.3f}/hr)"
+    )
+
+    test_passed = False
+    try:
+        t0 = time.monotonic()
+        last_stage = ""
+        while time.monotonic() - t0 < timeout:
+            all_insts = _api_request(settings, "GET", "/api/instances").get("instances", [])
+            cur = next((i for i in all_insts if i.get("id") == inst_id), None)
+            if cur is None:
+                console.print(f"[red]Instance {inst_id} disappeared unexpectedly.[/red]")
+                break
+            status = str(cur.get("status") or "")
+            stage = str(cur.get("startup_stage") or "")
+            cost = float(cur.get("estimated_cost_usd") or 0.0)
+            if f"{status}/{stage}" != last_stage:
+                last_stage = f"{status}/{stage}"
+                console.print(
+                    f"  [{int(time.monotonic() - t0):3d}s] {inst_id}: "
+                    f"[cyan]{status}[/cyan] / {stage} (cost=${cost:.4f})"
+                )
+            if status == "ready":
+                console.print(
+                    f"[bold]Step 3/3:[/bold] Running 6-check verification on {inst_id}..."
+                )
+                report = _api_request(
+                    settings,
+                    "POST",
+                    f"/api/instances/{inst_id}/verify",
+                    timeout=300.0,
+                )
+                _render_check_table(
+                    f"Verification · {recipe_id} ({inst_id})",
+                    report.get("checks", []),
+                )
+                test_passed = bool(report.get("passed"))
+                break
+            if status in ("destroyed", "stopped", "error"):
+                console.print(f"[red]Instance entered terminal state: {status}[/red]")
+                break
+
+            # Scan logs for known fatal crash signatures so we abort early
+            if stage in ("downloading_weights", "loading_engine"):
+                try:
+                    log_res = _api_request(
+                        settings,
+                        "GET",
+                        f"/api/instances/{inst_id}/logs",
+                        params={"tail": 80, "filter_noise": "true"},
+                        timeout=15.0,
+                    )
+                    issue = detect_fatal_log_issue(str(log_res.get("logs") or ""))
+                    if issue:
+                        rule_name, line, hint = issue
+                        console.print(
+                            f"[red bold]Fatal startup error detected ({rule_name}):[/red bold] {line}"
+                        )
+                        if hint:
+                            console.print(f"[yellow]Hint:[/yellow] {hint}")
+                        break
+                except Exception:
+                    pass
+            time.sleep(10)
+        else:
+            console.print(
+                f"[red]Timed out after {timeout}s waiting for {inst_id} to become ready.[/red]"
+            )
+    finally:
+        if test_passed or not keep_on_fail:
+            try:
+                destroyed = _api_request(
+                    settings, "DELETE", f"/api/instances/{inst_id}", timeout=30.0
+                ).get("instance", {})
+                final_cost = float(destroyed.get("estimated_cost_usd") or 0.0)
+                console.print(
+                    f"[dim]Destroyed ephemeral instance {inst_id} (total cost: ${final_cost:.4f}).[/dim]"
+                )
+            except Exception as exc:
+                console.print(
+                    f"[red bold]WARNING: failed to auto-destroy {inst_id}: {exc}[/red bold]\n"
+                    f"Destroy manually with: [bold]uv run mh destroy {inst_id}[/bold]"
+                )
+        else:
+            console.print(
+                f"[yellow]--keep-on-fail set: leaving {inst_id} running for debugging.[/yellow]\n"
+                f"Inspect logs with: [bold]uv run mh logs {inst_id}[/bold] · "
+                f"Destroy with: [bold]uv run mh destroy {inst_id}[/bold]"
+            )
+
+    if not test_passed:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,55 @@
+id: step-3.7-flash-nvfp4
+name: Step-3.7-Flash (NVFP4 · 2× 96GB · 256K Context)
+description: >
+  StepFun's 198B-A11B multimodal sparse MoE (120.4 GB ModelOpt NVFP4) with 256K context,
+  vision support, MTP speculative decoding, and Step3.5 reasoning & tool parsers on vLLM.
+tags:
+  - step3.7
+  - moe
+  - nvfp4
+  - multi-gpu
+  - coding
+  - agents
+model_id: stepfun-ai/Step-3.7-Flash-NVFP4
+served_model_name: step-3.7-flash
+engine: vllm
+image: vllm/vllm-openai:stepfun37
+port: 8000
+anthropic_native: true
+context_length: 262144
+max_output_tokens: 32768
+vision: true
+env: {}
+args:
+  - --trust-remote-code
+  - --tensor-parallel-size
+  - "2"
+  - --enable-expert-parallel
+  - --disable-cascade-attn
+  - --kv-cache-dtype
+  - fp8
+  - --max-model-len
+  - "131072"
+  - --enable-prefix-caching
+  - --reasoning-parser
+  - step3p5
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - step3p5
+  - --speculative-config
+  - '{"method":"mtp","num_speculative_tokens":3}'
+hardware:
+  num_gpus: 2
+  min_vram_gb: 90
+  min_compute_capability: 10.0
+  min_host_ram_gb: 64
+  min_disk_gb: 220
+  min_inet_down_mbps: 500
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX PRO 6000
+    - B200
+notes: >
+  120.4 GB NVFP4 weights fit comfortably across 2× 96 GB Blackwell GPUs (RTX PRO 6000 / B200)
+  with ~60 GB+ total KV cache headroom and MTP speculative decoding.

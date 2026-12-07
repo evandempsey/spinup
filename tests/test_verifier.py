@@ -360,7 +360,40 @@ def test_builtin_recipes_pass_offline_bash_syntax_check():
 
     async def _run() -> None:
         for rec in reg.list_recipes():
-            rep = await run_preflight(rec, settings, check_offers=False, only={"bash_syntax"})
-            assert rep.passed is True, f"{rec.id} failed bash_syntax: {rep.checks}"
+            rep = await run_preflight(
+                rec, settings, check_offers=False, only={"bash_syntax", "multi_gpu_topology"}
+            )
+            assert rep.passed is True, f"{rec.id} failed offline checks: {rep.checks}"
 
     asyncio.run(_run())
+
+
+@pytest.mark.asyncio
+async def test_multi_gpu_topology_catches_missing_or_mismatched_tp():
+    settings = Settings.model_construct(vast_api_key="", runpod_api_key="", hf_token="")
+
+    missing_tp = _sample_recipe(
+        hardware=HardwareRequirements(num_gpus=4, min_vram_gb=90),
+        args=["--trust-remote-code"],
+    )
+    rep1 = await run_preflight(
+        missing_tp, settings, check_offers=False, only={"multi_gpu_topology"}
+    )
+    assert rep1.passed is False
+    assert "no --tensor-parallel-size" in rep1.checks[0].detail
+
+    wrong_tp = _sample_recipe(
+        hardware=HardwareRequirements(num_gpus=4, min_vram_gb=90),
+        args=["--tensor-parallel-size", "2"],
+    )
+    rep2 = await run_preflight(wrong_tp, settings, check_offers=False, only={"multi_gpu_topology"})
+    assert rep2.passed is False
+    assert "mismatch" in rep2.checks[0].detail.lower()
+
+    good_tp = _sample_recipe(
+        hardware=HardwareRequirements(num_gpus=4, min_vram_gb=90),
+        args=["--tp-size", "4"],
+    )
+    rep3 = await run_preflight(good_tp, settings, check_offers=False, only={"multi_gpu_topology"})
+    assert rep3.passed is True
+    assert rep3.checks[0].metrics["tp"] == 4

@@ -60,6 +60,33 @@ def test_builtin_single_gpu_recipes_load():
     assert "RTX PRO 6000" in qwen4.hardware.preferred_gpus
 
 
+def test_builtin_multi_gpu_flagship_recipes_load():
+    reg = RecipeRegistry(Path(__file__).resolve().parents[1] / "recipes")
+    expected_multi = {
+        "step-3.7-flash-nvfp4": 2,
+        "minimax-m3.1-flash": 4,
+        "step-5-preview-nvfp4": 4,
+    }
+    for rid, expected_gpus in expected_multi.items():
+        rec = reg.get(rid)
+        assert rec is not None, f"Missing multi-GPU recipe {rid}"
+        assert rec.hardware.num_gpus == expected_gpus
+        assert "multi-gpu" in {t.lower() for t in rec.tags}
+        assert rec.anthropic_native is True
+
+    step5 = reg.get("step-5-preview-nvfp4")
+    assert step5 is not None
+    assert set(step5.hardware.allowed_gpus) >= {"H200", "B300"}
+    assert "B200" not in step5.hardware.allowed_gpus
+
+    minimax = reg.get("minimax-m3.1-flash")
+    assert minimax is not None
+    assert minimax.engine == "custom"
+    cmd = build_serve_command(minimax, api_key="mh_secret")
+    assert "--tensor-parallel-size 4" in cmd
+    assert "sparse_attention_config" in cmd
+
+
 def test_build_serve_and_onstart_script():
     reg = RecipeRegistry(Path(__file__).resolve().parents[1] / "recipes")
     recipe = reg.get("qwen4-35b-a3b-fp8")

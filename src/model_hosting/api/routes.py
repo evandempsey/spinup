@@ -14,6 +14,7 @@ from model_hosting.manager import InstanceManager
 from model_hosting.providers.base import ProviderError
 from model_hosting.providers.vast import VastProvider
 from model_hosting.recipes import Recipe, RecipeRegistry
+from model_hosting.verifier import run_live_verification, run_preflight
 
 
 def find_local_ssh_public_key(ssh_key_path: str = "") -> tuple[Path, str] | None:
@@ -190,7 +191,45 @@ def create_api_router(
     @router.get("/recipes")
     async def list_recipes() -> dict[str, Any]:
         items = recipes.list_recipes()
-        return {"recipes": [r.model_dump() for r in items]}
+        latest_verifications = await db.get_latest_recipe_verifications()
+        out = []
+        for r in items:
+            d = r.model_dump()
+            d["latest_verification"] = latest_verifications.get(r.id)
+            out.append(d)
+        return {"recipes": out}
+
+    @router.post("/recipes/{recipe_id}/check")
+    async def check_recipe_preflight(
+        recipe_id: str,
+        check_offers: bool = Query(default=True),
+        provider: str = Query(default="vast"),
+        region: str | None = Query(default=None),
+        region_mode: Literal["prefer", "only"] = Query(default="prefer"),
+        only: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        recipe = recipes.get(recipe_id)
+        if recipe is None:
+            raise HTTPException(status_code=404, detail=f"Recipe not found: {recipe_id}")
+        only_set = {s.strip() for s in only.split(",") if s.strip()} if only else None
+        report = await run_preflight(
+            recipe,
+            settings,
+            manager=manager,
+            check_offers=check_offers,
+            provider=provider,
+            region=region,
+            region_mode=region_mode,
+            only=only_set,
+        )
+        return report.model_dump()
+
+    @router.get("/recipes/{recipe_id}/verifications")
+    async def list_recipe_verifications(
+        recipe_id: str, limit: int = Query(default=10, ge=1, le=50)
+    ) -> dict[str, Any]:
+        rows = await db.list_recipe_verifications(recipe_id=recipe_id, limit=limit)
+        return {"recipe_id": recipe_id, "verifications": rows}
 
     @router.post("/recipes")
     async def save_recipe(recipe: Recipe) -> dict[str, Any]:
@@ -360,6 +399,37 @@ def create_api_router(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"Benchmark failed: {exc}") from exc
+
+    @router.post("/instances/{instance_id}/verify")
+    async def verify_instance(
+        instance_id: str,
+        only: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        inst = await manager.get_instance(instance_id)
+        if inst is None:
+            raise HTTPException(status_code=404, detail=f"Instance not found: {instance_id}")
+        if inst.get("status") != "ready":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Instance {instance_id} is not ready (status={inst.get('status')}).",
+            )
+        recipe = recipes.get(str(inst.get("recipe_id") or ""))
+        only_set = {s.strip() for s in only.split(",") if s.strip()} if only else None
+        report = await run_live_verification(
+            inst,
+            recipe=recipe,
+            proxy_base_url=settings.base_url,
+            proxy_api_key=settings.proxy_api_key or "local",
+            only=only_set,
+        )
+        if report.actual_context_length and report.actual_context_length != inst.get(
+            "actual_context_length"
+        ):
+            await db.update_instance(
+                instance_id, actual_context_length=report.actual_context_length
+            )
+        saved = await db.save_recipe_verification(report.model_dump())
+        return saved
 
     @router.get("/instances/{instance_id}/logs")
     async def instance_logs(

@@ -1,6 +1,25 @@
 import { useId, useMemo, useState } from "react";
-import { Ban, Copy, Flame, Pencil, Plus, Rocket, Search, Trash2, X } from "lucide-react";
-import { api, isUncensoredRecipe, type BlockedHost, type Recipe } from "../api";
+import {
+  Ban,
+  CheckCircle2,
+  Copy,
+  Flame,
+  Loader2,
+  Pencil,
+  Plus,
+  Rocket,
+  Search,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  api,
+  isUncensoredRecipe,
+  type BlockedHost,
+  type PreflightReport,
+  type Recipe,
+} from "../api";
 import { ModalDialog } from "./ModalDialog";
 
 interface RecipesViewProps {
@@ -122,9 +141,32 @@ export function RecipesView({
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [manualHostId, setManualHostId] = useState("");
   const [manualReason, setManualReason] = useState("");
+  const [checkingRecipeId, setCheckingRecipeId] = useState<string | null>(null);
+  const [preflightReports, setPreflightReports] = useState<Record<string, PreflightReport>>({});
+  const [preflightErrors, setPreflightErrors] = useState<Record<string, string>>({});
   const searchInputId = useId();
   const labSelectId = useId();
   const engineSelectId = useId();
+
+  const handlePreflightCheck = async (recipeId: string) => {
+    setCheckingRecipeId(recipeId);
+    setPreflightErrors((prev) => {
+      const next = { ...prev };
+      delete next[recipeId];
+      return next;
+    });
+    try {
+      const report = await api.checkRecipe(recipeId, { checkOffers: true });
+      setPreflightReports((prev) => ({ ...prev, [recipeId]: report }));
+    } catch (err) {
+      setPreflightErrors((prev) => ({
+        ...prev,
+        [recipeId]: err instanceof Error ? err.message : String(err),
+      }));
+    } finally {
+      setCheckingRecipeId(null);
+    }
+  };
 
   const uncensoredCount = useMemo(
     () => recipes.filter((r) => isUncensoredRecipe(r)).length,
@@ -444,6 +486,15 @@ export function RecipesView({
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    {recipe.latest_verification?.passed && (
+                      <span
+                        style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                        title={`Verified ${new Date(recipe.latest_verification.verified_at * 1000).toLocaleDateString()} on ${recipe.latest_verification.gpu_name || "GPU"}${recipe.latest_verification.tokens_per_sec ? ` · ${recipe.latest_verification.tokens_per_sec.toFixed(1)} tok/s` : ""}`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Verified
+                      </span>
+                    )}
                     {uncensored && (
                       <span
                         style={{ background: "var(--warn-soft)", color: "var(--warn-ink)" }}
@@ -510,16 +561,115 @@ export function RecipesView({
                   {recipe.notes}
                 </p>
               )}
+
+              {recipe.latest_verification && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-muted)]">
+                  <span
+                    className={
+                      recipe.latest_verification.passed
+                        ? "font-semibold text-[var(--accent-ink)]"
+                        : "font-semibold text-[var(--danger-ink)]"
+                    }
+                  >
+                    {recipe.latest_verification.passed ? "Verified" : "Verify failed"} (
+                    {recipe.latest_verification.passed_count}/
+                    {recipe.latest_verification.total_count})
+                  </span>
+                  {recipe.latest_verification.gpu_name && (
+                    <span>{recipe.latest_verification.gpu_name}</span>
+                  )}
+                  {recipe.latest_verification.tokens_per_sec != null && (
+                    <span>{recipe.latest_verification.tokens_per_sec.toFixed(1)} tok/s</span>
+                  )}
+                  {recipe.latest_verification.actual_context_length != null && (
+                    <span>{formatContext(recipe.latest_verification.actual_context_length)}</span>
+                  )}
+                </div>
+              )}
+
+              {preflightErrors[recipe.id] && (
+                <div
+                  role="status"
+                  style={{ background: "var(--danger-soft)", color: "var(--danger-ink)" }}
+                  className="mt-2.5 rounded-lg p-2.5 text-[11px]"
+                >
+                  Pre-flight check failed: {preflightErrors[recipe.id]}
+                </div>
+              )}
+
+              {preflightReports[recipe.id] && (
+                <div
+                  role="status"
+                  style={{
+                    background: preflightReports[recipe.id].passed
+                      ? preflightReports[recipe.id].warnings > 0
+                        ? "var(--warn-soft)"
+                        : "var(--accent-soft)"
+                      : "var(--danger-soft)",
+                    color: preflightReports[recipe.id].passed
+                      ? preflightReports[recipe.id].warnings > 0
+                        ? "var(--warn-ink)"
+                        : "var(--accent-ink)"
+                      : "var(--danger-ink)",
+                  }}
+                  className="mt-2.5 space-y-1.5 rounded-lg p-2.5 text-[11px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">
+                      Pre-flight {preflightReports[recipe.id].passed ? "PASS" : "FAIL"}
+                      {preflightReports[recipe.id].warnings > 0
+                        ? ` (${preflightReports[recipe.id].warnings} warn)`
+                        : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreflightReports((prev) => {
+                          const next = { ...prev };
+                          delete next[recipe.id];
+                          return next;
+                        })
+                      }
+                      className="underline opacity-80 hover:opacity-100"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <ul className="space-y-0.5">
+                    {preflightReports[recipe.id].checks.map((c) => (
+                      <li key={c.name} className="flex flex-wrap gap-1.5">
+                        <span className="font-mono font-semibold uppercase">[{c.status}]</span>
+                        <span className="font-medium">{c.label}:</span>
+                        <span className="opacity-90">{c.detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  disabled={checkingRecipeId === recipe.id}
+                  onClick={() => void handlePreflightCheck(recipe.id)}
+                  title="Run free pre-flight check (bash syntax, HF weights/VRAM, config, Docker tag, offers)"
+                  className="btn-secondary inline-flex items-center gap-1 px-2 py-1 text-[11px]"
+                >
+                  {checkingRecipeId === recipe.id ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                  )}
+                  Check
+                </button>
+                <button
+                  type="button"
                   onClick={() => openEditor(recipe)}
                   className="btn-secondary inline-flex items-center gap-1 px-2 py-1 text-[11px]"
                 >
-                  <Pencil className="h-3 w-3" /> Edit
+                  <Pencil className="h-3 w-3" aria-hidden="true" /> Edit
                 </button>
                 <button
                   type="button"

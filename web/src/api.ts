@@ -14,6 +14,44 @@ export interface HardwareRequirements {
   excluded_gpus?: string[];
 }
 
+export type CheckStatus = "pass" | "warn" | "fail" | "skip";
+
+export interface CheckResult {
+  name: string;
+  label: string;
+  status: CheckStatus;
+  detail: string;
+  duration_ms: number | null;
+  metrics: Record<string, unknown>;
+}
+
+export interface PreflightReport {
+  recipe_id: string;
+  passed: boolean;
+  warnings: number;
+  failures: number;
+  checks: CheckResult[];
+  checked_at: number;
+}
+
+export interface VerificationReport {
+  id?: string;
+  recipe_id: string;
+  instance_id: string;
+  passed: boolean;
+  passed_count: number;
+  failed_count: number;
+  warn_count: number;
+  total_count: number;
+  gpu_name: string | null;
+  actual_context_length: number | null;
+  tokens_per_sec: number | null;
+  ttft_ms: number | null;
+  spec_decode_accept_rate: number | null;
+  checks: CheckResult[];
+  verified_at: number;
+}
+
 export interface Recipe {
   id: string;
   name: string;
@@ -32,6 +70,7 @@ export interface Recipe {
   args: string[];
   hardware: HardwareRequirements;
   notes: string;
+  latest_verification?: VerificationReport | null;
 }
 
 export function isUncensoredRecipe(recipe: Pick<Recipe, "tags">): boolean {
@@ -376,6 +415,20 @@ export const api = {
       `/api/recipes/${encodeURIComponent(recipeId)}/offers?${params}`
     );
   },
+  checkRecipe: (
+    recipeId: string,
+    opts?: { checkOffers?: boolean; provider?: string; region?: string }
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.checkOffers !== undefined) params.set("check_offers", String(opts.checkOffers));
+    if (opts?.provider) params.set("provider", opts.provider);
+    if (opts?.region && opts.region !== "all") params.set("region", opts.region);
+    const qs = params.toString();
+    return apiFetch<PreflightReport>(
+      `/api/recipes/${encodeURIComponent(recipeId)}/check${qs ? `?${qs}` : ""}`,
+      { method: "POST" }
+    );
+  },
   blockedHosts: () => apiFetch<{ blocked_hosts: BlockedHost[] }>("/api/blocked-hosts"),
   blockHost: (provider: string, host_id: string, reason = "") =>
     apiFetch<{ blocked_hosts: BlockedHost[] }>("/api/blocked-hosts", {
@@ -443,6 +496,13 @@ export const api = {
     apiFetch<BenchmarkResult>(`/api/instances/${encodeURIComponent(id)}/benchmark`, {
       method: "POST",
     }),
+  verifyInstance: (id: string, only?: string) => {
+    const qs = only ? `?only=${encodeURIComponent(only)}` : "";
+    return apiFetch<VerificationReport>(
+      `/api/instances/${encodeURIComponent(id)}/verify${qs}`,
+      { method: "POST" }
+    );
+  },
   logs: (id: string, tail = 250, filterNoise = true) =>
     apiFetch<{ instance_id: string; logs: string; filter_noise: boolean }>(
       `/api/instances/${encodeURIComponent(id)}/logs?tail=${tail}&filter_noise=${filterNoise}`

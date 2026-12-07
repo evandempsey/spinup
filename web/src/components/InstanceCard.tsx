@@ -10,13 +10,19 @@ import {
   Loader2,
   Lock,
   Play,
+  ShieldCheck,
   Square,
   Star,
   Terminal,
   Trash2,
   Zap,
 } from "lucide-react";
-import { api, type BenchmarkResult, type ManagedInstance } from "../api";
+import {
+  api,
+  type BenchmarkResult,
+  type ManagedInstance,
+  type VerificationReport,
+} from "../api";
 
 interface InstanceCardProps {
   instance: ManagedInstance;
@@ -102,6 +108,8 @@ export function InstanceCard({ instance, onChanged, onOpenLogs }: InstanceCardPr
   );
   const [bench, setBench] = useState<BenchmarkResult | null>(null);
   const [benchErr, setBenchErr] = useState<string | null>(null);
+  const [verification, setVerification] = useState<VerificationReport | null>(null);
+  const [verifyErr, setVerifyErr] = useState<string | null>(null);
   const [hostBlockedNotice, setHostBlockedNotice] = useState(false);
 
   const runAction = async (name: string, fn: () => Promise<unknown>) => {
@@ -124,6 +132,20 @@ export function InstanceCard({ instance, onChanged, onOpenLogs }: InstanceCardPr
       onChanged();
     } catch (err) {
       setBenchErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runVerify = async () => {
+    setBusy("verify");
+    setVerifyErr(null);
+    try {
+      const res = await api.verifyInstance(instance.id);
+      setVerification(res);
+      onChanged();
+    } catch (err) {
+      setVerifyErr(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
     }
@@ -220,20 +242,36 @@ export function InstanceCard({ instance, onChanged, onOpenLogs }: InstanceCardPr
         {/* Action buttons */}
         <div className="flex flex-wrap items-center gap-1.5">
           {instance.status === "ready" && (
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => void runBenchmark()}
-              className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
-              title="Run a live streaming latency & tok/s test through the proxy"
-            >
-              {busy === "bench" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Zap className="h-3.5 w-3.5 text-[var(--accent)]" />
-              )}
-              Benchmark
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void runBenchmark()}
+                className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+                title="Run a live streaming latency & tok/s test through the proxy"
+              >
+                {busy === "bench" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Zap className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                )}
+                Benchmark
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void runVerify()}
+                className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+                title="Run full 6-check recipe verification suite (models, stream, reasoning, tools, Anthropic, metrics)"
+              >
+                {busy === "verify" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                )}
+                Verify
+              </button>
+            </>
           )}
 
           {!instance.is_default && !isDestroyed && !isStopped && (
@@ -408,6 +446,59 @@ export function InstanceCard({ instance, onChanged, onOpenLogs }: InstanceCardPr
           className="mt-3 rounded-lg px-3.5 py-2 text-xs"
         >
           Benchmark failed: {benchErr}
+        </div>
+      )}
+      {verification && (
+        <div
+          role="status"
+          style={{
+            background: verification.passed ? "var(--accent-soft)" : "var(--danger-soft)",
+            color: verification.passed ? "var(--accent-ink)" : "var(--danger-ink)",
+          }}
+          className="mt-3 space-y-2 rounded-lg px-3.5 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5 font-mono tabular-nums">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Verify {verification.passed ? "PASS" : "FAIL"} ({verification.passed_count}/
+                {verification.total_count})
+              </span>
+              {verification.tokens_per_sec != null && (
+                <span>{verification.tokens_per_sec.toFixed(1)} tok/s</span>
+              )}
+              {verification.ttft_ms != null && (
+                <span>TTFT {Math.round(verification.ttft_ms)} ms</span>
+              )}
+              {verification.actual_context_length != null && (
+                <span>{formatContext(verification.actual_context_length)}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setVerification(null)}
+              className="text-[11px] underline opacity-80 hover:opacity-100"
+            >
+              Dismiss
+            </button>
+          </div>
+          <ul className="space-y-1 border-t border-current/15 pt-2 text-[11px]">
+            {verification.checks.map((c) => (
+              <li key={c.name} className="flex flex-wrap items-baseline gap-2">
+                <span className="font-mono font-semibold uppercase">[{c.status}]</span>
+                <span className="font-medium">{c.label}:</span>
+                <span className="opacity-90">{c.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {verifyErr && (
+        <div
+          style={{ background: "var(--danger-soft)", color: "var(--danger-ink)" }}
+          className="mt-3 rounded-lg px-3.5 py-2 text-xs"
+        >
+          Verification failed: {verifyErr}
         </div>
       )}
       {hostBlockedNotice && (

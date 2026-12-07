@@ -1,0 +1,54 @@
+id: minicpm5-15b-a2.5b
+name: MiniCPM5-15B-A2.5B (BF16 · Single 48GB+ · 512K Context)
+description: >
+  OpenBMB's ultra-fast 15B total / 2.5B active sparse MoE (27.9 GB BF16) with 524K native context,
+  DSpark speculative decoding, MiniCPM5 tool calling, and hybrid thinking on vLLM nightly.
+tags:
+  - minicpm5
+  - moe
+  - bf16
+  - fast
+  - coding
+  - agents
+model_id: openbmb/MiniCPM5-15B-A2.5B
+served_model_name: minicpm5-15b-a2.5b
+engine: vllm
+image: vllm/vllm-openai:nightly
+port: 8000
+anthropic_native: true
+context_length: 524288
+max_output_tokens: 32768
+vision: false
+env: {}
+args:
+  - --trust-remote-code
+  - --enable-prefix-caching
+  - --max-model-len
+  - auto
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - minicpm5
+  - --reasoning-parser
+  - qwen3
+  - --speculative-config
+  - '{"method":"dspark","model":"openbmb/MiniCPM5-15B-A2.5B-DSpark","num_speculative_tokens":7}'
+hardware:
+  num_gpus: 1
+  min_vram_gb: 48
+  min_compute_capability: 8.0
+  min_host_ram_gb: 32
+  min_disk_gb: 90
+  min_inet_down_mbps: 400
+  min_reliability: 0.98
+  verified_only: true
+  excluded_gpus:
+    - GB10
+    - CMP
+  preferred_gpus:
+    - L40S
+    - RTX 6000Ada
+    - RTX PRO 6000
+    - A100 SXM4
+notes: >
+  27.9 GB BF16 weights + DSpark draft model run cheaply on any 48 GB+ GPU (L40S / RTX 6000 Ada / A100 80GB)
+  with extreme single-stream token speed.

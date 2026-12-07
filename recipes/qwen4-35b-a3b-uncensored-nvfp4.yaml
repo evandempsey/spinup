@@ -1,0 +1,60 @@
+id: qwen4-35b-a3b-uncensored-nvfp4
+name: Qwen4-35B-A3B Uncensored (DealignAI · NVFP4 · SGLang)
+description: >
+  DealignAI's Hessian-calibrated GPTQ-NVFP4 uncensored Qwen4-35B-A3B (44.4 GB) with lossless BF16
+  vision/video and native MTP preserved, served on SGLang with NEXTN speculative decoding, RadixAttention,
+  and Qwen4 reasoning & tool parsers.
+tags:
+  - qwen4
+  - moe
+  - nvfp4
+  - sglang
+  - uncensored
+  - abliterated
+  - coding
+  - agents
+  - rtx-pro-6000
+model_id: dealignai/Qwen4-35B-A3B-UNCENSORED-NVFP4
+served_model_name: qwen4-35b-a3b-uncensored
+engine: sglang
+image: lmsysorg/sglang:qwen4
+port: 8000
+anthropic_native: false
+context_length: 262144
+max_output_tokens: 65536
+vision: true
+env: {}
+args:
+  - --trust-remote-code
+  - --context-length
+  - "262144"
+  - --kv-cache-dtype
+  - bf16
+  - --speculative-algorithm
+  - NEXTN
+  - --speculative-num-steps
+  - "3"
+  - --speculative-eagle-topk
+  - "1"
+  - --speculative-num-draft-tokens
+  - "4"
+  - --reasoning-parser
+  - qwen4
+  - --tool-call-parser
+  - qwen4
+hardware:
+  num_gpus: 1
+  min_vram_gb: 48
+  min_compute_capability: 10.0
+  min_host_ram_gb: 64
+  min_disk_gb: 130
+  min_inet_down_mbps: 500
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX PRO 6000
+    - B200
+notes: >
+  44.4 GB GPTQ-NVFP4 checkpoint (Blackwell CC >=10.0 required). Offloads FP8 Engram/PLE table to >=64 GB
+  host RAM by default; on 96 GB RTX PRO 6000 you can optionally add --no-ple-offload-embedding for even
+  higher speed. Recommended sampling: temperature=1.0, top_p=0.95, top_k=20.

@@ -572,6 +572,16 @@ export function App() {
           openaiUrl={health?.proxy_openai_url || "http://127.0.0.1:41880/v1"}
           anthropicUrl={health?.proxy_anthropic_url || "http://127.0.0.1:41880"}
           activeModel={health?.default_model || "qwen4-35b-a3b"}
+          contextLength={
+            readyInstance?.actual_context_length ??
+            readyInstance?.effective_context_length ??
+            health?.default_context_length ??
+            262144
+          }
+          contextIsLive={Boolean(
+            readyInstance?.actual_context_length ?? health?.default_actual_context_length
+          )}
+          vision={health?.default_vision ?? true}
           routeUnknown={runtimeSettings?.route_unknown_models_to_default ?? true}
           onToggleRouteUnknown={handleToggleRouteUnknown}
         />

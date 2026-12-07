@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Ban, Loader2, RefreshCw, Rocket, ShieldCheck, Wifi } from "lucide-react";
-import { api, type GPUOffer, type ManagedInstance, type Recipe } from "../api";
+import { Ban, Flame, Loader2, RefreshCw, Rocket, ShieldCheck, Wifi } from "lucide-react";
+import {
+  api,
+  isUncensoredRecipe,
+  type GPUOffer,
+  type ManagedInstance,
+  type Recipe,
+} from "../api";
 import { ModalDialog } from "./ModalDialog";
 
 interface LaunchDialogProps {
@@ -35,6 +41,8 @@ export function LaunchDialog({
 
   const [maxDph, setMaxDph] = useState<string>("");
   const [verifiedOnly, setVerifiedOnly] = useState(true);
+  const [region, setRegion] = useState<string>("all");
+  const [regionMode, setRegionMode] = useState<"prefer" | "only">("prefer");
   const [idleMinutes, setIdleMinutes] = useState(defaultIdleMinutes);
   const [idleAction, setIdleAction] = useState<"destroy" | "stop">(defaultIdleAction);
   const [maxSpend, setMaxSpend] = useState<string>(
@@ -70,6 +78,8 @@ export function LaunchDialog({
         provider: targetProvider,
         maxDph: parsedMax && !Number.isNaN(parsedMax) ? parsedMax : undefined,
         verifiedOnly,
+        region: region !== "all" ? region : undefined,
+        regionMode,
       });
       if (seq !== fetchSeqRef.current) return;
       setOffers(res.offers);
@@ -89,7 +99,7 @@ export function LaunchDialog({
     if (open && recipeId) {
       void fetchOffers(recipeId, provider);
     }
-  }, [open, recipeId, provider, verifiedOnly]);
+  }, [open, recipeId, provider, verifiedOnly, region, regionMode]);
 
   const handleBlockOfferHost = async (offer: GPUOffer) => {
     if (!offer.host_id) return;
@@ -199,22 +209,34 @@ export function LaunchDialog({
               {recipes.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
+                  {isUncensoredRecipe(r) ? " [Uncensored]" : ""}
                 </option>
               ))}
             </select>
             {activeRecipe && (
-              <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
-                <span className="font-mono text-[var(--ink)]">{activeRecipe.model_id}</span> ·{" "}
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[var(--ink-muted)]">
+                {isUncensoredRecipe(activeRecipe) && (
+                  <span
+                    style={{ background: "var(--warn-soft)", color: "var(--warn-ink)" }}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                  >
+                    <Flame className="h-3 w-3" /> Uncensored
+                  </span>
+                )}
+                <span className="font-mono text-[var(--ink)]">{activeRecipe.model_id}</span>
+                <span>·</span>
                 <span className="font-mono font-medium text-[var(--info-ink)]">
                   {activeRecipe.context_length >= 1048576
                     ? `${Math.round(activeRecipe.context_length / 1048576)}M`
                     : `${Math.round(activeRecipe.context_length / 1024)}K`}{" "}
                   ctx
-                </span>{" "}
-                · {activeRecipe.hardware.num_gpus}× ≥{activeRecipe.hardware.min_vram_gb}GB VRAM · ≥
-                {activeRecipe.hardware.min_host_ram_gb}GB RAM · {activeRecipe.hardware.min_disk_gb}GB
-                disk
-              </p>
+                </span>
+                <span>
+                  · {activeRecipe.hardware.num_gpus}× ≥{activeRecipe.hardware.min_vram_gb}GB VRAM ·
+                  ≥{activeRecipe.hardware.min_host_ram_gb}GB RAM · {activeRecipe.hardware.min_disk_gb}
+                  GB disk
+                </span>
+              </div>
             )}
           </div>
         </div>
@@ -300,6 +322,34 @@ export function LaunchDialog({
                 className="input-control w-20 px-2 py-1 text-xs"
               />
             </div>
+            {provider === "vast" && (
+              <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                <span>Region:</span>
+                <select
+                  aria-label="Region filter"
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  className="input-control px-2 py-1 text-xs"
+                >
+                  <option value="all">All Regions</option>
+                  <option value="eu">Europe</option>
+                  <option value="na">North America</option>
+                  <option value="us">United States</option>
+                  <option value="apac">Asia-Pacific</option>
+                </select>
+                {region !== "all" && (
+                  <select
+                    aria-label="Region matching mode"
+                    value={regionMode}
+                    onChange={(e) => setRegionMode(e.target.value as "prefer" | "only")}
+                    className="input-control px-2 py-1 text-xs"
+                  >
+                    <option value="prefer">Prioritize</option>
+                    <option value="only">Only</option>
+                  </select>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"

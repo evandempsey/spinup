@@ -1,0 +1,50 @@
+id: raon-1-mini-nvfp4
+name: Raon-1-mini (NVFP4 · Single 32–96GB · 256K Context)
+description: >
+  KRAFTON's 30B-A4B hybrid Raon Delta Attention MoE (16.3 GB NVFP4, Apache 2.0) built for coding agents
+  with tiered reasoning effort, 262K native context, and Raon-1 parsers.
+tags:
+  - raon
+  - moe
+  - nvfp4
+  - coding
+  - agents
+model_id: KRAFTON/Raon-1-mini-nvfp4
+served_model_name: raon-1-mini
+engine: custom
+image: vllm/vllm-openai:nightly
+port: 8000
+anthropic_native: true
+context_length: 262144
+max_output_tokens: 32768
+vision: false
+env:
+  VLLM_USE_PRECOMPILED: "1"
+  FLASHINFER_DISABLE_VERSION_CHECK: "1"
+start_command: >-
+  bash -c 'python3 -c "import vllm.model_executor.models.raon_1" 2>/dev/null ||
+  (uv pip install --system --no-deps "vllm @ git+https://github.com/krafton-ai/vllm.git@raon" ||
+  pip install --no-deps --no-build-isolation "vllm @ git+https://github.com/krafton-ai/vllm.git@raon");
+  exec vllm serve "{model_id}" --host 0.0.0.0 --port "{port}" --served-model-name "{served_model_name}"
+  --api-key "{api_key}" --trust-remote-code --max-model-len auto --max-num-seqs 32 --gpu-memory-utilization 0.88
+  --kv-cache-dtype fp8_e4m3 --enable-prefix-caching --reasoning-parser raon_1
+  --enable-auto-tool-choice --tool-call-parser raon_1'
+args: []
+hardware:
+  num_gpus: 1
+  min_vram_gb: 32
+  min_compute_capability: 10.0
+  min_host_ram_gb: 32
+  min_disk_gb: 90
+  min_inet_down_mbps: 400
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX 5090
+    - RTX PRO 4500
+    - RTX PRO 6000
+    - B200
+notes: >
+  16.3 GB NVFP4 weights require >=32 GB Blackwell VRAM (RTX 5090 / RTX PRO 4500 / RTX PRO 6000) so the
+  hybrid Raon Delta Attention Mamba/KV cache has plenty of room (24 GB cards OOM during KV allocation).
+  Installs krafton-ai/vllm@raon on first boot using precompiled wheels (~2 min).

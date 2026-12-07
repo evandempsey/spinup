@@ -59,11 +59,11 @@ Open the dashboard at **http://127.0.0.1:41880**.
 ### 5. Spin Up a Model & Launch a Coding Agent
 
 ```bash
-# Inspect live Vast.ai single RTX PRO 6000 (96GB) offers for Qwen4-35B-A3B (1M context)
-uv run mh offers qwen4-35b-a3b-rtx6000
+# Inspect live Vast.ai offers for Qwen4-35B-A3B (up to 1M context on 96GB RTX PRO 6000)
+uv run mh offers qwen4-35b-a3b-fp8
 
-# Launch on the cheapest verified RTX PRO 6000 and wait until healthy
-uv run mh up qwen4-35b-a3b-rtx6000 --wait
+# Launch on the best verified GPU and wait until healthy
+uv run mh up qwen4-35b-a3b-fp8 --wait
 
 # Launch any supported coding agent pre-wired to your active GPU
 uv run mh run kolega-code --dir ~/git/my-project

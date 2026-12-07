@@ -1,0 +1,57 @@
+id: inkling-2-mini-uncensored
+name: Inkling 2 Mini Uncensored (OpenUncensored · SGLang · 1M Context)
+description: >
+  OpenUncensored's directional-ablation build of Thinking Machines' Inkling 2 Mini (18.8 GB mixed
+  NVFP4+MXFP8, 1M context, vision, Apache 2.0) that preserves base MMLU while removing refusals,
+  served with SGLang FA4 + DSpark speculative decoding.
+tags:
+  - inkling2
+  - moe
+  - nvfp4
+  - sglang
+  - 1m-context
+  - uncensored
+  - abliterated
+  - coding
+  - agents
+model_id: OpenUncensored/Inkling-2-Mini-Uncensored
+served_model_name: inkling-2-mini-uncensored
+engine: sglang
+image: lmsysorg/sglang:inkling-2-mini
+port: 8000
+anthropic_native: false
+context_length: 1048576
+max_output_tokens: 65536
+vision: true
+env: {}
+args:
+  - --trust-remote-code
+  - --attention-backend
+  - fa4
+  - --dtype
+  - bfloat16
+  - --page-size
+  - "128"
+  - --enable-multimodal
+  - --reasoning-parser
+  - inkling
+  - --tool-call-parser
+  - inkling2
+  - --speculative-algorithm
+  - DSPARK
+hardware:
+  num_gpus: 1
+  min_vram_gb: 32
+  min_compute_capability: 10.0
+  min_host_ram_gb: 32
+  min_disk_gb: 80
+  min_inet_down_mbps: 400
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX PRO 6000
+    - RTX 5090
+    - B200
+notes: >
+  Exact same 18.8 GB NVFP4+MXFP8 footprint as stock Inkling 2 Mini with benchmark-verified MMLU retention
+  (78.95% -> 79.47%). Runs on 1x RTX 5090 (32 GB) or RTX PRO 6000 (96 GB).

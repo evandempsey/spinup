@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS instances (
     prefix_cache_hit_rate_pct REAL,
     kv_cache_usage_pct REAL,
     kv_cache_size_tokens INTEGER,
-    spec_decode_accept_rate REAL
+    spec_decode_accept_rate REAL,
+    actual_context_length INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_instances_status ON instances(status);
@@ -283,6 +284,7 @@ class Database:
             "kv_cache_usage_pct": "REAL",
             "kv_cache_size_tokens": "INTEGER",
             "spec_decode_accept_rate": "REAL",
+            "actual_context_length": "INTEGER",
         }
         for col, col_def in additions.items():
             if col not in existing:

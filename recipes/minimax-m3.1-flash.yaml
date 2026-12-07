@@ -1,0 +1,46 @@
+id: minimax-m3.1-flash
+name: MiniMax-M3.1-Flash (MXFP8 · 4× 96GB · 1M Context)
+description: >
+  MiniMax's native multimodal sparse-attention MoE (235.1 GB QAT MXFP8) built for coding,
+  agentic workflows, and computer use with 1M context, vision, and MiniMax M3 parsers on vLLM.
+tags:
+  - minimax
+  - moe
+  - mxfp8
+  - multi-gpu
+  - 1m-context
+  - coding
+  - agents
+  - recommended
+model_id: MiniMaxAI/MiniMax-M3.1-Flash
+served_model_name: minimax-m3.1-flash
+engine: custom
+image: vllm/vllm-openai:minimax-m31-flash-x86_64-cu135-9e77ae7
+port: 8000
+anthropic_native: true
+context_length: 1048576
+max_output_tokens: 65536
+vision: true
+env: {}
+start_command: >-
+  bash -c 'python3 -c "from pathlib import Path; p=Path(\"/usr/local/lib/python3.12/dist-packages/vllm/models/minimax_m3/nvidia/indexer_flashinfer.py\"); s=p.read_text(); old=\"sparse_cfg = text_config.sparse_attention_config\"; new=\"sparse_cfg = getattr(text_config, \\\"sparse_attention_config\\\", dict(sparse_local_block=getattr(text_config, \\\"index_local_blocks\\\", 1)))\"; p.write_text(s.replace(old, new)) if old in s else None";
+  exec vllm serve "{model_id}" --host 0.0.0.0 --port "{port}" --served-model-name "{served_model_name}"
+  --api-key "{api_key}" --trust-remote-code --tensor-parallel-size 4 --disable-hybrid-kv-cache-manager
+  --kv-cache-dtype fp8 --max-model-len 262144 --enable-prefix-caching --enable-auto-tool-choice
+  --tool-call-parser minimax_m3 --reasoning-parser minimax_m3'
+args: []
+hardware:
+  num_gpus: 4
+  min_vram_gb: 90
+  min_compute_capability: 10.0
+  min_host_ram_gb: 128
+  min_disk_gb: 340
+  min_inet_down_mbps: 500
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX PRO 6000
+    - B200
+notes: >
+  235.1 GB MXFP8 checkpoint runs across 4× 96 GB Blackwell GPUs (384 GB total VRAM) with
+  ~140 GB left for KV cache. Uses MiniMax's official vLLM M3.1 Flash CUDA 13.5 image.

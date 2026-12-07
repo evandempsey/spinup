@@ -130,6 +130,21 @@ FATAL_LOG_PATTERNS: list[LogIssuePattern] = [
         pattern=re.compile(r"NCCL error|ncclSystemError|ncclUnhandledCudaError", re.IGNORECASE),
         hint="Multi-GPU NCCL communication failure; check SHM size, PCIe/NVLink topology, or NCCL env vars.",
     ),
+    LogIssuePattern(
+        name="sglang_kv_cache_oom",
+        pattern=re.compile(r"Loaded weights leave no GPU memory for the KV cache", re.IGNORECASE),
+        hint="Weights fill nearly all GPU VRAM; raise hardware.min_vram_gb or disable speculative draft weights.",
+    ),
+    LogIssuePattern(
+        name="mla_fp8_pe_dim",
+        pattern=re.compile(r"pe_dim must be 64 for fp8_ds_mla", re.IGNORECASE),
+        hint="vLLM SM120 sparse MLA forces fp8_ds_mla incompatible with this model's pe_dim; use SGLang image instead.",
+    ),
+    LogIssuePattern(
+        name="unsupported_sm_arch",
+        pattern=re.compile(r"NotImplementedError:.*requires SM\d+", re.IGNORECASE),
+        hint="Model kernels require a specific GPU SM architecture (e.g., SM90 H200 or SM103 B300); restrict allowed_gpus.",
+    ),
 ]
 
 
@@ -270,6 +285,66 @@ async def check_onstart_bash_syntax(ctx: PreflightContext) -> CheckResult:
         label="Onstart Script",
         status="pass",
         detail=f"Valid bash onstart script ({len(script)} bytes, engine={recipe.engine}).",
+    )
+
+
+def _extract_int_flag(tokens: list[str], names: tuple[str, ...]) -> int | None:
+    for idx, tok in enumerate(tokens):
+        for name in names:
+            if tok == name and idx + 1 < len(tokens):
+                try:
+                    return int(tokens[idx + 1])
+                except ValueError:
+                    return None
+            if tok.startswith(f"{name}="):
+                try:
+                    return int(tok.split("=", 1)[1])
+                except ValueError:
+                    return None
+    return None
+
+
+@register_preflight_check("multi_gpu_topology")
+async def check_multi_gpu_topology(ctx: PreflightContext) -> CheckResult:
+    recipe = ctx.recipe
+    num_gpus = recipe.hardware.num_gpus
+    if num_gpus <= 1:
+        return CheckResult(
+            name="multi_gpu_topology",
+            label="Multi-GPU TP/PP",
+            status="skip",
+            detail="Single-GPU recipe.",
+        )
+
+    tokens = list(recipe.args)
+    if recipe.start_command:
+        tokens.extend(recipe.start_command.split())
+
+    tp = _extract_int_flag(tokens, ("--tensor-parallel-size", "--tp-size", "--tp", "-tp"))
+    pp = _extract_int_flag(tokens, ("--pipeline-parallel-size", "--pp-size", "--pp")) or 1
+    if tp is None:
+        return CheckResult(
+            name="multi_gpu_topology",
+            label="Multi-GPU TP/PP",
+            status="fail",
+            detail=f"Recipe requests {num_gpus} GPUs but sets no --tensor-parallel-size / --tp flag.",
+        )
+
+    total_ranks = tp * pp
+    if total_ranks != num_gpus:
+        return CheckResult(
+            name="multi_gpu_topology",
+            label="Multi-GPU TP/PP",
+            status="fail",
+            detail=f"Parallelism mismatch: tp={tp} × pp={pp} = {total_ranks}, but hardware.num_gpus={num_gpus}.",
+            metrics={"tp": tp, "pp": pp, "num_gpus": num_gpus},
+        )
+    return CheckResult(
+        name="multi_gpu_topology",
+        label="Multi-GPU TP/PP",
+        status="pass",
+        detail=f"Topology matches hardware ({num_gpus} GPUs: tp={tp}, pp={pp}).",
+        metrics={"tp": tp, "pp": pp, "num_gpus": num_gpus},
     )
 
 

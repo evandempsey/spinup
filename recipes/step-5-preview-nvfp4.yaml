@@ -1,0 +1,72 @@
+id: step-5-preview-nvfp4
+name: Step-5-Preview (NVFP4 · 4× H200/B300 · 1M Context)
+description: >
+  StepFun's 600B-A27B flagship agentic multimodal MoE (367.1 GB NVFP4) with 1M native context,
+  vision, MTP speculative decoding, and native Step-5 reasoning & tool parsers on vLLM.
+tags:
+  - step5
+  - moe
+  - nvfp4
+  - multi-gpu
+  - 1m-context
+  - coding
+  - agents
+  - recommended
+model_id: stepfun-ai/Step-5-Preview-NVFP4
+served_model_name: step-5-preview
+engine: vllm
+image: vllm/vllm-openai:step-5-preview
+port: 8000
+anthropic_native: true
+context_length: 1048576
+max_output_tokens: 65536
+vision: true
+env: {}
+args:
+  - --trust-remote-code
+  - --tensor-parallel-size
+  - "4"
+  - --data-parallel-backend
+  - mp
+  - --distributed-executor-backend
+  - mp
+  - --disable-custom-all-reduce
+  - --max-model-len
+  - "524288"
+  - --max-num-batched-tokens
+  - "16384"
+  - --max-num-seqs
+  - "32"
+  - --gpu-memory-utilization
+  - "0.85"
+  - --enable-prefix-caching
+  - --spec-method
+  - mtp
+  - --spec-tokens
+  - "3"
+  - --reasoning-parser
+  - step5
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - step5
+hardware:
+  num_gpus: 4
+  min_vram_gb: 140
+  min_compute_capability: 9.0
+  min_host_ram_gb: 256
+  min_disk_gb: 500
+  min_inet_down_mbps: 1000
+  min_reliability: 0.98
+  verified_only: true
+  allowed_gpus:
+    - H200
+    - H200 NVL
+    - H200 SXM
+    - B300
+  preferred_gpus:
+    - B300
+    - H200 SXM
+    - H200 NVL
+notes: >
+  Step-5 DSA kernels strictly require SM90 (H200) or SM103 (B300) — B200 (SM100) and RTX PRO 6000 (SM120)
+  are excluded via allowed_gpus. 367.1 GB NVFP4 weights leave ~195 GB KV cache on 4× H200 or ~700 GB on 4× B300.

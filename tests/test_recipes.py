@@ -1,25 +1,63 @@
+import subprocess
 from pathlib import Path
 
 from model_hosting.recipes import RecipeRegistry, build_onstart_script, build_serve_command
 
 
-def test_builtin_qwen4_recipes_load():
+def test_builtin_single_gpu_recipes_load():
     reg = RecipeRegistry(Path(__file__).resolve().parents[1] / "recipes")
     recipes = reg.list_recipes()
     ids = {r.id for r in recipes}
-    assert "qwen4-35b-a3b-rtx6000" in ids
-    assert "qwen4-35b-a3b-fp8" in ids
-    assert "qwen4-35b-a3b-fp8-48gb" in ids
 
-    rtx = reg.get("qwen4-35b-a3b-rtx6000")
-    assert rtx is not None
-    assert rtx.model_id == "Qwen/Qwen4-35B-A3B-FP8"
-    assert rtx.image == "vllm/vllm-openai:qwen4"
-    assert rtx.context_length == 1048576
-    assert rtx.vision is True
-    assert rtx.hardware.min_vram_gb >= 90
-    assert rtx.hardware.min_compute_capability >= 10.0
-    assert "RTX PRO 6000" in rtx.hardware.allowed_gpus
+    # Deprecated / redundant starter recipes stay removed
+    for removed in (
+        "glm-4.5-air-fp8",
+        "glm-4.5-air-sglang",
+        "qwen3-coder-30b-a3b-fp8",
+        "qwen3-coder-30b-a3b-sglang",
+        "inkling-2-mini-sglang",
+        "inkling-2-mini-unbound",
+        "qwen4-35b-a3b-fp8-48gb",
+        "qwen4-35b-a3b-rtx6000",
+        "qwen3.8-27b-bf16",
+        "qwen3.8-27b-abliterated-bf16",
+    ):
+        assert removed not in ids
+
+    # Stock single-GPU recipes (1 curated recipe per model)
+    expected_stock = {
+        "qwen4-35b-a3b-fp8",
+        "inkling-2-mini",
+        "qwen3.8-27b-fp8",
+        "raon-1-mini-nvfp4",
+        "minicpm5-15b-a2.5b",
+    }
+    assert expected_stock.issubset(ids)
+
+    # Abliterated / uncensored single-GPU recipes carry explicit UI tags
+    expected_uncensored = {
+        "qwen4-35b-a3b-uncensored-nvfp4",
+        "inkling-2-mini-uncensored",
+        "qwen3.8-27b-abliterated-nvfp4",
+    }
+    assert expected_uncensored.issubset(ids)
+    for rid in expected_uncensored:
+        rec = reg.get(rid)
+        assert rec is not None
+        lower_tags = {t.lower() for t in rec.tags}
+        assert "uncensored" in lower_tags
+        assert "abliterated" in lower_tags
+        assert rec.hardware.num_gpus == 1
+
+    qwen4 = reg.get("qwen4-35b-a3b-fp8")
+    assert qwen4 is not None
+    assert qwen4.model_id == "Qwen/Qwen4-35B-A3B-FP8"
+    assert qwen4.image == "vllm/vllm-openai:qwen4"
+    assert qwen4.context_length == 1048576
+    assert qwen4.vision is True
+    assert qwen4.hardware.min_vram_gb >= 72
+    assert qwen4.hardware.min_host_ram_gb >= 64
+    assert "RTX PRO 6000" in qwen4.hardware.preferred_gpus
 
 
 def test_build_serve_and_onstart_script():
@@ -39,3 +77,44 @@ def test_build_serve_and_onstart_script():
     assert "export VLLM_USE_RUST_FRONTEND=1" in script
     assert "export HF_TOKEN=hf_test123" in script
     assert "/var/log/model-server.log" in script
+
+
+def test_all_builtin_recipes_generate_valid_bash_scripts():
+    reg = RecipeRegistry(Path(__file__).resolve().parents[1] / "recipes")
+    for recipe in reg.list_recipes():
+        script = build_onstart_script(recipe, api_key="mh_test_key", hf_token="hf_test")
+        res = subprocess.run(
+            ["bash", "-n"],
+            input=script,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"bash -n failed for {recipe.id}: {res.stderr}"
+
+
+def test_extract_max_model_len_from_v1_models():
+    from model_hosting.manager import InstanceManager
+
+    vllm_payload = {
+        "object": "list",
+        "data": [
+            {"id": "other-model", "max_model_len": 32768},
+            {"id": "inkling-2-mini", "max_model_len": 180032},
+        ],
+    }
+    assert InstanceManager._extract_max_model_len(vllm_payload, "inkling-2-mini") == 180032
+    assert InstanceManager._extract_max_model_len(vllm_payload, "unknown") == 32768
+    assert InstanceManager._extract_max_model_len({"data": []}, "x") is None
+
+
+def test_offer_region_matching():
+    from model_hosting.manager import InstanceManager
+
+    assert InstanceManager._offer_matches_region("France, FR", "eu") is True
+    assert InstanceManager._offer_matches_region("Texas, US", "eu") is False
+    assert InstanceManager._offer_matches_region("Texas, US", "na") is True
+    assert InstanceManager._offer_matches_region("Texas, US", "us") is True
+    assert InstanceManager._offer_matches_region("Tokyo, JP", "apac") is True
+    assert InstanceManager._offer_matches_region("Beijing, CN", "all") is True
+    assert InstanceManager._offer_matches_region("France, FR", "france") is True

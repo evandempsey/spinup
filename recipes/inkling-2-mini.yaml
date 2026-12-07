@@ -1,0 +1,58 @@
+id: inkling-2-mini
+name: Inkling 2 Mini (SGLang · DSpark · 1M Context)
+description: >
+  Thinking Machines Lab's looped MoE multimodal reasoning model (26B total, 3.4B–5.4B active, Apache 2.0)
+  distributed as an 18.8 GB mixed NVFP4+MXFP8 checkpoint, served on SGLang with FA4, RadixAttention prefix
+  caching, native DSpark speculative decoding, and Inkling reasoning & tool-calling parsers.
+tags:
+  - inkling2
+  - moe
+  - nvfp4
+  - sglang
+  - 1m-context
+  - coding
+  - agents
+  - recommended
+model_id: thinkingmachines/Inkling-2-Mini
+served_model_name: inkling-2-mini
+engine: sglang
+image: lmsysorg/sglang:inkling-2-mini
+port: 8000
+anthropic_native: false
+context_length: 1048576
+max_output_tokens: 65536
+vision: true
+env: {}
+args:
+  - --trust-remote-code
+  - --attention-backend
+  - fa4
+  - --dtype
+  - bfloat16
+  - --page-size
+  - "128"
+  - --enable-multimodal
+  - --reasoning-parser
+  - inkling
+  - --tool-call-parser
+  - inkling2
+  - --speculative-algorithm
+  - DSPARK
+hardware:
+  num_gpus: 1
+  min_vram_gb: 32
+  min_compute_capability: 10.0
+  min_host_ram_gb: 32
+  min_disk_gb: 80
+  min_inet_down_mbps: 400
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX PRO 6000
+    - RTX 5090
+    - RTX PRO 4500
+    - B200
+notes: >
+  18.8 GB mixed NVFP4+MXFP8 weights fit on any >=32 GB Blackwell GPU (~197 tok/s on RTX PRO 4500 with
+  FA4 + DSpark; full 1M context on 96 GB RTX PRO 6000). Anthropic /v1/messages requests are automatically
+  translated by the local proxy.

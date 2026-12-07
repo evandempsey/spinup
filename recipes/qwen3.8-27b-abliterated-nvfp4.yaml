@@ -1,0 +1,57 @@
+id: qwen3.8-27b-abliterated-nvfp4
+name: Qwen3.8-27B Abliterated (Huihui · NVFP4 + MTP · Blackwell)
+description: >
+  Blackwell W4A4 NVFP4 quantization of huihui-ai/Huihui-Qwen3.8-27B-abliterated (19.1 GB) with the
+  BF16 MTP draft head preserved for native speculative decoding, Qwen3 coder tool-calling, and FP8 KV cache.
+tags:
+  - qwen3.8
+  - dense
+  - nvfp4
+  - mtp
+  - uncensored
+  - abliterated
+  - coding
+  - agents
+model_id: sakamakismile/Huihui-Qwen3.8-27B-abliterated-NVFP4
+served_model_name: qwen3.8-27b-abliterated
+engine: vllm
+image: vllm/vllm-openai:nightly
+port: 8000
+anthropic_native: true
+context_length: 262144
+max_output_tokens: 32768
+vision: true
+env: {}
+args:
+  - --trust-remote-code
+  - --enable-prefix-caching
+  - --max-model-len
+  - auto
+  - --max-num-seqs
+  - "32"
+  - --kv-cache-dtype
+  - fp8
+  - --enable-auto-tool-choice
+  - --tool-call-parser
+  - qwen3_coder
+  - --reasoning-parser
+  - qwen3
+  - --speculative-config
+  - '{"method":"qwen3_5_mtp","num_speculative_tokens":3}'
+hardware:
+  num_gpus: 1
+  min_vram_gb: 48
+  min_compute_capability: 10.0
+  min_host_ram_gb: 32
+  min_disk_gb: 80
+  min_inet_down_mbps: 400
+  min_reliability: 0.98
+  verified_only: true
+  preferred_gpus:
+    - RTX PRO 5000
+    - RTX PRO 6000
+    - B200
+notes: >
+  19.1 GB compressed-tensors W4A4 NVFP4 weights (Blackwell SM120 / CC >=10.0 required; auto-detected
+  without --quantization) with BF16 vision + MTP preserved (~24.2 GB resident). Requires >=48 GB VRAM
+  (e.g. RTX PRO 5000 72 GB or RTX PRO 6000 96 GB) for generous coding-agent context (32 GB cards only leave ~19K ctx).

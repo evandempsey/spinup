@@ -282,10 +282,17 @@ def recipes() -> None:
     table.add_column("Min GPU")
     table.add_column("Host RAM")
     table.add_column("Disk")
+    table.add_column("Tags")
     table.add_column("Anthropic")
 
     for r in items:
         hw = r.hardware
+        lower_tags = {t.lower() for t in r.tags}
+        badges: list[str] = []
+        if "uncensored" in lower_tags or "abliterated" in lower_tags:
+            badges.append("[yellow]uncensored[/yellow]")
+        if "recommended" in lower_tags:
+            badges.append("[green]recommended[/green]")
         table.add_row(
             r.id,
             r.model_id,
@@ -294,6 +301,7 @@ def recipes() -> None:
             f"{hw.num_gpus}× {hw.min_vram_gb}GB (CC≥{hw.min_compute_capability})",
             f"≥{hw.min_host_ram_gb}GB",
             f"{hw.min_disk_gb}GB",
+            " ".join(badges) or "—",
             "[green]native[/green]" if r.anthropic_native else "[yellow]translated[/yellow]",
         )
     console.print(table)
@@ -301,7 +309,7 @@ def recipes() -> None:
 
 @app.command()
 def offers(
-    recipe_id: str = typer.Argument(..., help="Recipe ID (e.g. qwen4-35b-a3b-rtx6000)"),
+    recipe_id: str = typer.Argument(..., help="Recipe ID (e.g. qwen4-35b-a3b-fp8)"),
     provider: str = typer.Option("vast", "--provider", "-p", help="Cloud provider: vast or runpod"),
     limit: int = typer.Option(10, "--limit", "-n", help="Max offers to display"),
     max_dph: float | None = typer.Option(None, "--max-dph", help="Max $/hr cap"),
@@ -358,7 +366,7 @@ def offers(
 
 @app.command()
 def up(
-    recipe_id: str = typer.Argument(..., help="Recipe ID (e.g. qwen4-35b-a3b-rtx6000)"),
+    recipe_id: str = typer.Argument(..., help="Recipe ID (e.g. qwen4-35b-a3b-fp8)"),
     provider: str = typer.Option("vast", "--provider", "-p", help="Cloud provider: vast or runpod"),
     offer_id: str | None = typer.Option(
         None, "--offer-id", help="Specific offer/GPU ID (auto-picks cheapest if omitted)"
@@ -691,13 +699,19 @@ def run(
             context_length = recipe.context_length
             max_output_tokens = recipe.max_output_tokens
             vision = recipe.vision
+        live_ctx = matched_inst.get("actual_context_length") or matched_inst.get(
+            "effective_context_length"
+        )
+        if isinstance(live_ctx, int) and live_ctx > 0:
+            context_length = live_ctx
+            max_output_tokens = min(max_output_tokens, max(4096, context_length // 2))
     else:
         # Try matching a local recipe so --dry-run or --force gets accurate context/vision metadata
         recipe = (
             reg.get(model)
             if model
             else (
-                reg.get("qwen4-35b-a3b-rtx6000")
+                reg.get("qwen4-35b-a3b-fp8")
                 or (reg.list_recipes()[0] if reg.list_recipes() else None)
             )
         )
@@ -718,7 +732,7 @@ def run(
             else:
                 console.print(
                     "[yellow]No ready remote GPU instance is currently running.[/yellow]\n"
-                    "Spin one up first with: [bold cyan]uv run mh up qwen4-35b-a3b-rtx6000 --wait[/bold cyan]\n"
+                    "Spin one up first with: [bold cyan]uv run mh up qwen4-35b-a3b-fp8 --wait[/bold cyan]\n"
                     "(Or pass [dim]--dry-run[/dim] to preview, or [dim]--force[/dim] to launch anyway.)"
                 )
             raise typer.Exit(code=1)

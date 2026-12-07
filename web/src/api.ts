@@ -34,6 +34,11 @@ export interface Recipe {
   notes: string;
 }
 
+export function isUncensoredRecipe(recipe: Pick<Recipe, "tags">): boolean {
+  const lower = (recipe.tags || []).map((t) => t.toLowerCase());
+  return lower.includes("uncensored") || lower.includes("abliterated");
+}
+
 export interface GPUOffer {
   provider: string;
   offer_id: string;
@@ -111,6 +116,8 @@ export interface ManagedInstance {
   kv_cache_usage_pct: number | null;
   kv_cache_size_tokens: number | null;
   spec_decode_accept_rate: number | null;
+  actual_context_length: number | null;
+  effective_context_length: number | null;
 }
 
 export interface BenchmarkResult {
@@ -170,6 +177,9 @@ export interface HealthStatus {
   active_instances: number;
   ready_instances: number;
   default_model: string | null;
+  default_context_length: number | null;
+  default_actual_context_length: number | null;
+  default_vision: boolean | null;
   default_idle_timeout_minutes: number;
   default_idle_action: "destroy" | "stop";
   default_max_spend_usd: number | null;
@@ -344,7 +354,13 @@ export const api = {
     }),
   offers: (
     recipeId: string,
-    opts?: { provider?: string; maxDph?: number; verifiedOnly?: boolean }
+    opts?: {
+      provider?: string;
+      maxDph?: number;
+      verifiedOnly?: boolean;
+      region?: string;
+      regionMode?: "prefer" | "only";
+    }
   ) => {
     const params = new URLSearchParams({
       limit: "20",
@@ -352,6 +368,10 @@ export const api = {
     });
     if (opts?.maxDph) params.set("max_dph", String(opts.maxDph));
     if (opts?.verifiedOnly !== undefined) params.set("verified_only", String(opts.verifiedOnly));
+    if (opts?.region && opts.region !== "all") {
+      params.set("region", opts.region);
+      if (opts?.regionMode) params.set("region_mode", opts.regionMode);
+    }
     return apiFetch<{ recipe_id: string; provider: string; offers: GPUOffer[] }>(
       `/api/recipes/${encodeURIComponent(recipeId)}/offers?${params}`
     );

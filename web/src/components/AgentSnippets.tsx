@@ -5,6 +5,9 @@ interface AgentSnippetsProps {
   openaiUrl: string;
   anthropicUrl: string;
   activeModel: string;
+  contextLength: number;
+  contextIsLive: boolean;
+  vision: boolean;
   routeUnknown: boolean;
   onToggleRouteUnknown: (next: boolean) => void;
 }
@@ -15,6 +18,9 @@ export function AgentSnippets({
   openaiUrl,
   anthropicUrl,
   activeModel,
+  contextLength,
+  contextIsLive,
+  vision,
   routeUnknown,
   onToggleRouteUnknown,
 }: AgentSnippetsProps) {
@@ -47,7 +53,7 @@ OPENAI_API_KEY=local-proxy codex \\
   -c model_providers.model-hosting.base_url='"${openaiUrl}"' \\
   -c model_providers.model-hosting.wire_api='"responses"' \\
   -c model_providers.model-hosting.env_key='"OPENAI_API_KEY"'`,
-    kolega: `# Kolega Code TUI (or just run: mh run kolega-code)
+    kolega: `# Kolega Code TUI (or just run: mh run kolega-code — auto-reads ${contextLength.toLocaleString()} ctx${contextIsLive ? " live from /v1/models" : ""})
 kolega-code tui \\
   --endpoint-url ${openaiUrl} \\
   --endpoint-style openai_chat \\
@@ -56,9 +62,8 @@ kolega-code tui \\
   --model ${activeModel} \\
   --fast-provider custom:cli \\
   --fast-model ${activeModel} \\
-  --endpoint-context 1048576 \\
-  --endpoint-reasoning auto \\
-  --endpoint-vision`,
+  --endpoint-context ${contextLength} \\
+  --endpoint-reasoning auto${vision ? " \\\n  --endpoint-vision" : ""}`,
     opencode: `# OpenCode (auto-injects ephemeral OPENCODE_CONFIG_CONTENT)
 mh run opencode --dir ~/git/my-project
 

@@ -143,7 +143,41 @@ class InstanceManager:
             item["prefix_cache_hit_rate_pct"] = round(float(item["prefix_cache_hit_rate_pct"]), 1)
         else:
             item["prefix_cache_hit_rate_pct"] = None
+        item["kv_cache_size_tokens"] = (
+            int(item["kv_cache_size_tokens"])
+            if item.get("kv_cache_size_tokens") is not None
+            else None
+        )
+        actual_ctx = item.get("actual_context_length")
+        item["actual_context_length"] = int(actual_ctx) if actual_ctx else None
+        recipe = self.recipes.get(str(item.get("recipe_id") or ""))
+        item["effective_context_length"] = item["actual_context_length"] or (
+            recipe.context_length if recipe is not None else None
+        )
         return item
+
+    @staticmethod
+    def _extract_max_model_len(payload: Any, served_model_name: str) -> int | None:
+        """Extract the live max_model_len reported by vLLM or SGLang GET /v1/models."""
+        if not isinstance(payload, dict):
+            return None
+        items = payload.get("data")
+        if not isinstance(items, list) or not items:
+            return None
+        chosen: dict[str, Any] | None = None
+        for entry in items:
+            if isinstance(entry, dict) and entry.get("id") == served_model_name:
+                chosen = entry
+                break
+        if chosen is None:
+            chosen = next((e for e in items if isinstance(e, dict)), None)
+        if not chosen:
+            return None
+        for key in ("max_model_len", "context_length", "max_context_len"):
+            val = chosen.get(key)
+            if isinstance(val, int | float) and int(val) > 0:
+                return int(val)
+        return None
 
     @staticmethod
     def _infer_stage(row: dict[str, Any]) -> str:
@@ -177,6 +211,66 @@ class InstanceManager:
 
     # ---- Offers & Launch ----
 
+    _REGION_COUNTRIES: dict[str, set[str]] = {
+        "eu": {
+            "AT",
+            "BE",
+            "BG",
+            "CH",
+            "CZ",
+            "DE",
+            "DK",
+            "EE",
+            "ES",
+            "FI",
+            "FR",
+            "GB",
+            "GR",
+            "HR",
+            "HU",
+            "IE",
+            "IS",
+            "IT",
+            "LT",
+            "LU",
+            "LV",
+            "NL",
+            "NO",
+            "PL",
+            "PT",
+            "RO",
+            "SE",
+            "SI",
+            "SK",
+            "UK",
+        },
+        "na": {"US", "CA", "MX"},
+        "us": {"US"},
+        "apac": {"AU", "HK", "ID", "IN", "JP", "KR", "MY", "NZ", "PH", "SG", "TH", "TW", "VN"},
+    }
+
+    @classmethod
+    def _offer_matches_region(cls, geolocation: str, region: str) -> bool:
+        norm = region.strip().lower()
+        if not norm or norm == "all":
+            return True
+        geo = (geolocation or "").strip()
+        if not geo:
+            return False
+        codes = cls._REGION_COUNTRIES.get(norm)
+        if codes is not None:
+            parts = [p.strip().upper() for p in geo.replace("(", ",").replace(")", ",").split(",")]
+            if any(p in codes for p in parts):
+                return True
+            if norm == "eu" and "europe" in geo.lower():
+                return True
+            if norm == "us" and "united states" in geo.lower():
+                return True
+            return bool(
+                norm == "na" and ("united states" in geo.lower() or "canada" in geo.lower())
+            )
+        return norm in geo.lower()
+
     async def search_offers(
         self,
         recipe_id: str,
@@ -185,6 +279,8 @@ class InstanceManager:
         limit: int = 15,
         max_dph: float | None = None,
         verified_only: bool | None = None,
+        region: str | None = None,
+        region_mode: str = "prefer",
     ) -> list[GPUOffer]:
         recipe = self.recipes.get(recipe_id)
         if recipe is None:
@@ -196,7 +292,21 @@ class InstanceManager:
         if verified_only is not None:
             req.verified_only = verified_only
         blocked = await self.db.get_blocked_host_ids(prov.name)
-        return await prov.search_offers(req, limit=limit, blocked_host_ids=blocked)
+        fetch_limit = max(limit * 3, 50) if (region and region.strip().lower() != "all") else limit
+        offers = await prov.search_offers(req, limit=fetch_limit, blocked_host_ids=blocked)
+        if region and region.strip().lower() not in ("", "all"):
+            mode = (region_mode or "prefer").strip().lower()
+            if mode == "only":
+                offers = [o for o in offers if self._offer_matches_region(o.geolocation, region)]
+            else:
+                offers.sort(
+                    key=lambda o: (
+                        0 if self._offer_matches_region(o.geolocation, region) else 1,
+                        o.score,
+                        o.dph_total,
+                    )
+                )
+        return offers[:limit]
 
     async def launch(
         self,
@@ -939,6 +1049,14 @@ class InstanceManager:
                         "startup_stage": "ready",
                         "status_detail": "Healthy and serving requests",
                     }
+                    try:
+                        live_ctx = self._extract_max_model_len(
+                            resp.json(), str(row.get("served_model_name") or "")
+                        )
+                        if live_ctx and live_ctx != row.get("actual_context_length"):
+                            updates["actual_context_length"] = live_ctx
+                    except Exception:
+                        pass
                     if probe_mode == "direct" and mode != "direct":
                         await self.tunnels.close_tunnel(instance_id)
                         updates["connection_mode"] = "direct"

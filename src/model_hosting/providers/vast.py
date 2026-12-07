@@ -24,9 +24,10 @@ _SSH_NOISE_PATTERNS = (
     re.compile(r'^chroot\("/run/sshd"\): Operation not permitted'),
     re.compile(r"^Warning: Permanently added 'ssh\d*\.vast\.ai'"),
     re.compile(r"^Error: remote port forwarding failed for listen port \d+"),
+    re.compile(r"^ssh: connect to host ssh\d*\.vast\.ai port \d+:"),
 )
 _TIMESTAMP_ONLY_RE = re.compile(
-    r"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d+\s+\d{2}:\d{2}:\d{2}\s+UTC\s+\d{4}$"
+    r"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d+\s+\d{2}:\d{2}:\d{2}(\s+[AP]M)?\s+UTC\s+\d{4}$"
 )
 
 

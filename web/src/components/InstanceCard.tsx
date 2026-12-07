@@ -24,6 +24,15 @@ interface InstanceCardProps {
   onOpenLogs: (instance: ManagedInstance) => void;
 }
 
+function formatContext(tokens: number): string {
+  if (tokens >= 1048576) {
+    const m = tokens / 1048576;
+    return `${Number.isInteger(m) ? m : m.toFixed(2).replace(/\.?0+$/, "")}M ctx`;
+  }
+  if (tokens % 1024 === 0) return `${tokens / 1024}K ctx`;
+  return `${Math.round(tokens / 1000)}K ctx`;
+}
+
 function formatCountdown(seconds: number | null): string {
   if (seconds === null) return "—";
   const s = Math.max(0, Math.floor(seconds));
@@ -185,6 +194,23 @@ export function InstanceCard({ instance, onChanged, onOpenLogs }: InstanceCardPr
             <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
               {instance.provider} · {instance.provider_instance_id} · {instance.engine}
             </span>
+
+            {(instance.actual_context_length || instance.effective_context_length) && (
+              <span
+                style={{ background: "var(--info-soft)", color: "var(--info-ink)" }}
+                title={
+                  instance.actual_context_length
+                    ? `Live context window reported by /v1/models: ${instance.actual_context_length.toLocaleString()} tokens`
+                    : `Recipe max context: ${instance.effective_context_length?.toLocaleString()} tokens (live value will update once ready)`
+                }
+                className="rounded-md px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums"
+              >
+                {formatContext(
+                  (instance.actual_context_length ?? instance.effective_context_length) as number
+                )}
+                {instance.actual_context_length ? " live" : ""}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
             {instance.status_detail || instance.model_id}

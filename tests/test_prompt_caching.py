@@ -80,7 +80,7 @@ def test_parse_sglang_prometheus_metrics_and_serve_command():
 
     # Verify starter SGLang recipes load cleanly and auto-enable --enable-metrics
     reg = RecipeRegistry(Path(__file__).resolve().parent.parent / "recipes")
-    sglang_recipe = reg.get("qwen3-coder-30b-a3b-sglang")
+    sglang_recipe = reg.get("inkling-2-mini")
     assert sglang_recipe is not None
     assert sglang_recipe.engine == "sglang"
     cmd = build_serve_command(sglang_recipe, api_key="test-key")

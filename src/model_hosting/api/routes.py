@@ -93,6 +93,9 @@ def create_api_router(
             i for i in instances if i["status"] in ("launching", "starting", "downloading", "ready")
         ]
         default_inst = next((i for i in ready if i.get("is_default")), ready[0] if ready else None)
+        default_recipe = (
+            recipes.get(str(default_inst.get("recipe_id") or "")) if default_inst else None
+        )
         return {
             "status": "ok",
             "vast_configured": bool(settings.vast_api_key),
@@ -104,6 +107,13 @@ def create_api_router(
             "active_instances": len(active),
             "ready_instances": len(ready),
             "default_model": default_inst["served_model_name"] if default_inst else None,
+            "default_context_length": (
+                default_inst.get("effective_context_length") if default_inst else None
+            ),
+            "default_actual_context_length": (
+                default_inst.get("actual_context_length") if default_inst else None
+            ),
+            "default_vision": default_recipe.vision if default_recipe is not None else None,
             "default_idle_timeout_minutes": settings.default_idle_timeout_minutes,
             "default_idle_action": settings.default_idle_action,
             "default_max_spend_usd": settings.default_max_spend_usd,
@@ -205,6 +215,8 @@ def create_api_router(
         limit: int = Query(default=20, ge=1, le=50),
         max_dph: float | None = Query(default=None, gt=0),
         verified_only: bool | None = Query(default=None),
+        region: str | None = Query(default=None),
+        region_mode: Literal["prefer", "only"] = Query(default="prefer"),
     ) -> dict[str, Any]:
         try:
             offers = await manager.search_offers(
@@ -213,6 +225,8 @@ def create_api_router(
                 limit=limit,
                 max_dph=max_dph,
                 verified_only=verified_only,
+                region=region,
+                region_mode=region_mode,
             )
             return {
                 "recipe_id": recipe_id,
